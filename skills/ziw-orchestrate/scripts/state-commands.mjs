@@ -81,6 +81,16 @@ export function commandObservation(command, values, positionals, state) {
         },
       },
     };
+  if (command === "review-response")
+    return {
+      reviewResponsesByPr: {
+        [positive(values.pr, "--pr")]: {
+          headSha: required(values.head, "--head"),
+          reviewDiffFingerprint: required(values.fingerprint, "--fingerprint"),
+          change: required(values.change, "--change"),
+        },
+      },
+    };
   const identity = {
     ...(values.session ? { sessionId: values.session } : {}),
     ...(values.receipt ? { receiptId: values.receipt } : {}),

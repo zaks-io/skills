@@ -4,9 +4,11 @@ export const actionInstructions = {
   dispatch:
     "Move the ticket to targetState before launching the worker. Record the launch receipt immediately. Recover existing work before retrying a launch.",
   "request-review":
-    "Move the ticket to targetState. For a follow-up, recover and paste the previous report findings into the brief. Launch a fresh independent review and record its receipt. Record the matching report when it returns.",
+    "Move the ticket to targetState. For a delta review, recover the previous report and paste its findings into the brief so the reviewer does not repeat them. Launch a fresh independent review and record its receipt. Record the matching report when it returns.",
   "route-fix":
-    "Move the ticket to targetState. Send the current findings to its implementation worker and record the new run receipt.",
+    "Move the ticket to targetState. Send the current findings to its implementation worker and record the new run receipt. When the action has a record and the worker declines every finding without pushing, run that record.",
+  "record-review-response":
+    "The PR changed after its review. Ask its implementation worker, or read its final report, whether its own code changed materially since reviewedHeadSha. Minor: fixed or declined findings, check fixes, base merges, mechanical conflict resolution. Material: new logic or a rewrite. Record the answer with the record command. If no worker made the change, ask a human. Do not review the diff yourself.",
   "route-review-fix":
     "Move the ticket to targetState. Send the current review findings to its implementation worker and record the new run receipt.",
   "route-check-fix":

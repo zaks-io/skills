@@ -248,7 +248,20 @@
         "unresolvedThreads": {
           "anyOf": [{ "type": "integer", "minimum": 0 }, { "type": "boolean" }, { "type": "array" }]
         },
-        "riskTier": { "type": "string", "enum": ["low", "medium", "high"] }
+        "riskTier": { "type": "string", "enum": ["low", "medium", "high"] },
+        "responseHeadSha": { "type": "string", "pattern": "\\S" },
+        "responseDiffFingerprint": { "type": "string", "pattern": "\\S" },
+        "responseChange": { "enum": ["minor", "material"] }
+      }
+    },
+    "reviewResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["headSha", "reviewDiffFingerprint", "change"],
+      "properties": {
+        "headSha": { "type": "string", "pattern": "\\S" },
+        "reviewDiffFingerprint": { "type": "string", "pattern": "\\S" },
+        "change": { "enum": ["minor", "material"] }
       }
     },
     "checks": {
@@ -558,6 +571,9 @@
           "anyOf": [{ "type": "integer", "minimum": 0 }, { "type": "boolean" }, { "type": "array" }]
         },
         "riskTier": { "type": "string", "enum": ["low", "medium", "high"] },
+        "responseHeadSha": { "type": "string", "pattern": "\\S" },
+        "responseDiffFingerprint": { "type": "string", "pattern": "\\S" },
+        "responseChange": { "enum": ["minor", "material"] },
         "footprint": {
           "anyOf": [
             { "type": "string" },
@@ -1206,6 +1222,9 @@
           "anyOf": [{ "type": "integer", "minimum": 0 }, { "type": "boolean" }, { "type": "array" }]
         },
         "riskTier": { "type": "string", "enum": ["low", "medium", "high"] },
+        "responseHeadSha": { "type": "string", "pattern": "\\S" },
+        "responseDiffFingerprint": { "type": "string", "pattern": "\\S" },
+        "responseChange": { "enum": ["minor", "material"] },
         "issueKey": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9]*-[0-9]+$" },
         "issueUuid": {
           "type": "string",
@@ -1547,7 +1566,12 @@
             }
           }
         },
-        "pullRequests": { "type": "array", "items": { "$ref": "#/definitions/pullRequest" } }
+        "pullRequests": { "type": "array", "items": { "$ref": "#/definitions/pullRequest" } },
+        "reviewResponsesByPr": {
+          "type": "object",
+          "propertyNames": { "pattern": "^[1-9][0-9]*$" },
+          "additionalProperties": { "$ref": "#/definitions/reviewResponse" }
+        }
       }
     },
     "snapshot": {

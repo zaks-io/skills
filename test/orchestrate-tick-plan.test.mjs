@@ -1268,15 +1268,20 @@ test("tick-plan routes current review findings to the worker instead of re-revie
   }
 });
 
-test("tick-plan re-reviews once the worker pushes past stale findings", () => {
+test("tick-plan asks the author instead of re-reviewing once it pushes past findings", () => {
   const output = runCompactPlan(
     reviewedPrInput(
-      { reviewedDiffFingerprint: "fp0", reviewVerdict: "NEEDS REVISION", blockingFindings: true },
+      {
+        reviewedHeadSha: "h0",
+        reviewedDiffFingerprint: "fp0",
+        reviewVerdict: "NEEDS REVISION",
+        blockingFindings: true,
+      },
       { reviewDiffFingerprint: "fp0", status: "completed" },
     ),
   );
-  assert.ok(output.actions.some((action) => action.kind === "request-review"));
-  assert.ok(!output.actions.some((action) => action.kind === "route-fix"));
+  const kinds = output.actions.map((action) => action.kind);
+  assert.deepEqual(kinds, ["record-review-response"]);
 });
 
 test("tick-plan never arms auto-merge without configured merge authority", () => {
@@ -1458,7 +1463,7 @@ test("truncated review threads block the human-merge label as well as merge", ()
 
 test("without fingerprints, recorded evidence counts only for its exact head", () => {
   for (const [reviewedHeadSha, expected] of [
-    ["older-head", "request-review"],
+    ["older-head", "record-review-response"],
     ["base-merged-head", "arm-auto-merge"],
   ]) {
     const output = runCompactPlan(
@@ -1484,7 +1489,7 @@ test("without fingerprints, recorded evidence counts only for its exact head", (
 test("a fingerprint format change falls back to the reviewed head instead of re-reviewing", () => {
   for (const [reviewedHeadSha, expected] of [
     ["base-merged-head", "arm-auto-merge"],
-    ["older-head", "request-review"],
+    ["older-head", "record-review-response"],
   ]) {
     const output = runCompactPlan(
       reviewLifecycleInput(
@@ -1520,6 +1525,14 @@ test("known scope drift on a reviewed draft routes a fix before mark-ready", () 
   );
 });
 
+// Historical fixture state migrates first; author responses exist only in v3 state.
+const withResponse = (input, responseChange, responseHeadSha, responseDiffFingerprint) => {
+  input.state = migrateFixtureState(input.state, input.snapshot.repo);
+  for (const evidence of Object.values(input.state.reviewEvidenceByPr))
+    Object.assign(evidence, { responseHeadSha, responseDiffFingerprint, responseChange });
+  return input;
+};
+
 const priorLocalReview = (reviewVerdict) => ({
   reviewEvidenceByPr: {
     7: {
@@ -1531,13 +1544,16 @@ const priorLocalReview = (reviewVerdict) => ({
   },
 });
 
-test("after a ready PR changes, the required hosted reviewer covers the delta", () => {
+test("after a ready PR changes materially, the required hosted reviewer covers the delta", () => {
   const input = hostedLifecycleInput(
     { reviewDiffFingerprint: "patch-id:before-hosted-fix" },
     {},
     priorLocalReview("APPROVE"),
   );
   delete input.snapshot.prs[0].latestReviews.human;
+  assert.equal(runCompactPlan(input).actions[0].kind, "record-review-response");
+
+  withResponse(input, "material", "base-merged-head", "patch-id:current");
   const kinds = runCompactPlan(input).actions.map((action) => action.kind);
   assert.equal(kinds[0], "resolve-hosted-review-mode");
   assert.equal(kinds.includes("request-review"), false);
@@ -1662,7 +1678,7 @@ for (const [change, kind] of [
 }
 
 for (const reviewVerdict of ["Ready to Merge", "NEEDS REVISION"]) {
-  test(`changed diff requests a delta after ${reviewVerdict}`, () => {
+  test(`changed diff asks the author, then reviews only a material delta after ${reviewVerdict}`, () => {
     const input = reviewLifecycleInput(
       { isDraft: true },
       {},
@@ -1685,8 +1701,17 @@ for (const reviewVerdict of ["Ready to Merge", "NEEDS REVISION"]) {
         },
       },
     );
-    const output = runCompactPlan(input);
-    assert.deepEqual(output.actions[0], {
+    assert.deepEqual(runCompactPlan(input).actions[0], {
+      target: "pr:7",
+      kind: "record-review-response",
+      owner: "orchestrator",
+      reason: "REVIEW_RESPONSE_REQUIRED",
+      reviewedHeadSha: "prior-reviewed-head",
+      reviewDiffFingerprint: "patch-id:current",
+    });
+
+    withResponse(input, "material", "base-merged-head", "patch-id:current");
+    assert.deepEqual(runCompactPlan(input).actions[0], {
       target: "pr:7",
       kind: "request-review",
       owner: "review-worker",
@@ -1695,8 +1720,70 @@ for (const reviewVerdict of ["Ready to Merge", "NEEDS REVISION"]) {
       deltaFrom: "prior-reviewed-head",
       idempotencyKey: "review:7:patch-id:current",
     });
+
+    withResponse(input, "minor", "base-merged-head", "patch-id:current");
+    assert.equal(runCompactPlan(input).actions[0].kind, "mark-ready");
   });
 }
+
+test("a minor author response is tied to the diff it answered", () => {
+  const input = reviewLifecycleInput(
+    {},
+    {},
+    {
+      reviewEvidenceByPr: {
+        7: {
+          reviewedHeadSha: "prior-reviewed-head",
+          reviewedDiffFingerprint: "patch-id:prior",
+          independentReviewCount: 1,
+          reviewVerdict: "NEEDS REVISION",
+        },
+      },
+    },
+  );
+  withResponse(input, "minor", "earlier-fix-head", "patch-id:earlier-fix");
+  assert.equal(runCompactPlan(input).actions[0].kind, "record-review-response");
+});
+
+test("declining every finding without a push closes a blocking review", () => {
+  const evidence = {
+    reviewedHeadSha: "h1",
+    reviewedDiffFingerprint: "fp1",
+    reviewVerdict: "NEEDS REVISION",
+    blockingFindings: true,
+  };
+  const blocked = runCompactPlan(reviewedPrInput(evidence)).actions[0];
+  assert.deepEqual(blocked, {
+    target: "pr:7",
+    kind: "route-fix",
+    owner: "orchestrator",
+    reason: "FIX_REQUIRED",
+    respondsToReview: true,
+    reviewDiffFingerprint: "fp1",
+  });
+  const answered = withResponse(reviewedPrInput(evidence), "minor", "h1", "fp1");
+  const kinds = runCompactPlan(answered).actions.map((action) => action.kind);
+  assert.deepEqual(kinds, ["arm-auto-merge"]);
+});
+
+test("a minor author response carries an earlier hosted review to the current diff", () => {
+  const input = withResponse(
+    hostedLifecycleInput(
+      { reviewDiffFingerprint: "patch-id:before-hosted-fix" },
+      {},
+      priorLocalReview("APPROVE"),
+    ),
+    "minor",
+    "base-merged-head",
+    "patch-id:current",
+  );
+  delete input.snapshot.prs[0].latestReviews.human;
+  const kinds = runCompactPlan(input).actions.map((action) => action.kind);
+  assert.equal(kinds.includes("resolve-hosted-review-mode"), false);
+  assert.equal(kinds.includes("request-hosted-review"), false);
+  assert.equal(kinds.includes("request-review"), false);
+  assert.ok(kinds.includes("route-human-merge"), JSON.stringify(kinds));
+});
 
 test("a running review request covers the PR by same-format fingerprint, else by exact head", () => {
   const input = reviewLifecycleInput();
@@ -1784,7 +1871,7 @@ test("a saved label-presence flag cannot hide a live human-merge label on a chan
       },
     ),
   );
-  assert.ok(output.actions.some((action) => action.kind === "request-review"));
+  assert.ok(output.actions.some((action) => action.kind === "record-review-response"));
   assert.equal(output.decisions.humanMergeLabels[0].action, "CLEAR_HUMAN_MERGE_PR_LABEL");
 });
 

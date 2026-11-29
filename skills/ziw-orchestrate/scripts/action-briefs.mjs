@@ -249,6 +249,34 @@ export function enrichActions(plan, { snapshot, state, config, stateFile = confi
           ),
         };
       }
+      if (
+        action.kind === "record-review-response" ||
+        (action.kind === "route-fix" && action.respondsToReview)
+      ) {
+        const number = Number(action.target.slice(3));
+        const pr = prs.find((candidate) => candidate.number === number);
+        const headSha = required(pr?.headSha, `${action.target} headSha`);
+        return {
+          ...action,
+          prNumber: number,
+          headSha,
+          record: record(
+            "review-response",
+            [
+              "--pr",
+              String(number),
+              "--head",
+              headSha,
+              "--fingerprint",
+              action.reviewDiffFingerprint ?? `head:${headSha}`,
+              "--change",
+              // Declining every finding without a push is never a material change.
+              action.kind === "route-fix" ? "minor" : "<minor|material>",
+            ],
+            options,
+          ),
+        };
+      }
       if (action.kind === "request-review") {
         const number = Number(action.target.slice(3));
         const pr = prs.find((candidate) => candidate.number === number);
@@ -272,7 +300,7 @@ export function enrichActions(plan, { snapshot, state, config, stateFile = confi
         const brief =
           `Use ziw-code-review in independent mode on ${prUrl}. Base ${base}.\nFingerprint ${fingerprint}.` +
           (action.deltaFrom
-            ? ` Review only changes since ${action.deltaFrom}. Paste the previous report's findings from ${previous.previousReviewSessionId ?? previous.previousReviewReceiptId ?? "the previous review report"} and confirm they are fixed.`
+            ? ` Review only the author's material changes since ${action.deltaFrom}. The author already fixed or declined the findings in ${previous.previousReviewSessionId ?? previous.previousReviewReceiptId ?? "the previous review report"}; do not report them again.`
             : "") +
           (ticket ? ` Criteria: ${required(ticket.url, "linked ticket URL")}.` : "");
         return {

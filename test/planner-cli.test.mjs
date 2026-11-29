@@ -324,7 +324,69 @@ test("typed review result binds coverage atomically; failed request clears in-fl
   assert.equal(failed.status, 0, failed.stderr);
   const next = planTick({ snapshot, state: JSON.parse(readFileSync(file, "utf8")) });
   assert.ok(!next.waits.some((wait) => wait.reason === "REVIEW_IN_FLIGHT"));
-  assert.ok(next.actions.some((action) => action.kind === "request-review"));
+  assert.deepEqual(
+    next.actions.map((action) => action.kind),
+    ["record-review-response"],
+  );
+  const response = [
+    "review-response",
+    ...common,
+    "--head",
+    "head-2",
+    "--fingerprint",
+    "patch-id:two",
+    "--change",
+  ];
+  const unsupported = run("planner-state.mjs", [...response, "small"]);
+  assert.equal(unsupported.status, 1);
+  const answered = run("planner-state.mjs", [...response, "material"]);
+  assert.equal(answered.status, 0, answered.stderr);
+  const material = planTick({ snapshot, state: JSON.parse(readFileSync(file, "utf8")) });
+  const delta = material.actions.find((action) => action.kind === "request-review");
+  assert.equal(delta.deltaFrom, "head-1");
+});
+
+test("an author response needs a saved review and never races a review of its diff", (t) => {
+  const { file } = fixture(t);
+  const common = ["--repo", repo, "--state", file, "--pr", "12"];
+  const response = [
+    "review-response",
+    ...common,
+    "--head",
+    "head-1",
+    "--fingerprint",
+    "patch-id:one",
+    "--change",
+    "minor",
+  ];
+  const unreviewed = run("planner-state.mjs", response);
+  assert.equal(unreviewed.status, 1);
+  assert.match(unreviewed.stderr, /record the review result before/);
+  const request = (session, head, fingerprint) => [
+    "review-request",
+    ...common,
+    "--session",
+    session,
+    "--head",
+    head,
+    "--fingerprint",
+    fingerprint,
+  ];
+  assert.equal(run("planner-state.mjs", request("R1", "head-0", "patch-id:zero")).status, 0);
+  const result = ["review-result", ...common, "--session", "R1", "--count", "1", "--verdict"];
+  assert.equal(run("planner-state.mjs", [...result, "NEEDS REVISION"]).status, 0);
+  assert.equal(run("planner-state.mjs", request("R2", "head-1", "patch-id:one")).status, 0);
+  const racing = run("planner-state.mjs", response);
+  assert.equal(racing.status, 1);
+  assert.match(racing.stderr, /review of this diff is running/);
+
+  const second = ["review-result", ...common, "--session", "R2", "--count", "1", "--verdict"];
+  assert.equal(run("planner-state.mjs", [...second, "NEEDS REVISION"]).status, 0);
+  assert.equal(run("planner-state.mjs", response).status, 0, "answers the latest review");
+  const saved = () => JSON.parse(readFileSync(file, "utf8")).reviewEvidenceByPr[12];
+  assert.equal(saved().responseChange, "minor");
+  assert.equal(run("planner-state.mjs", [...second, "NEEDS REVISION"]).status, 0, "replay");
+  assert.equal(saved().responseChange, "minor", "a replayed result keeps the response");
 });
 
 for (const status of ["failed", "stopped", "completed"]) {
@@ -404,16 +466,32 @@ test("derived evidence uses the v3 contract; delta review brief points to previo
     },
   };
   const config = { stateFile: ".ziw/state.json" };
-  const action = enrichActions(planTick({ snapshot, state, config }), {
-    snapshot,
-    state,
-    config,
-  }).actions.find((action) => action.kind === "request-review");
+  const enriched = () =>
+    enrichActions(planTick({ snapshot, state, config }), { snapshot, state, config }).actions;
+  const ask = enriched().find((action) => action.kind === "record-review-response");
+  assert.equal(ask.reviewedHeadSha, "head-1");
+  assert.deepEqual(ask.record.argv.slice(-8), [
+    "--pr",
+    "12",
+    "--head",
+    "head-2",
+    "--fingerprint",
+    "patch-id:two",
+    "--change",
+    "<minor|material>",
+  ]);
+  Object.assign(state.reviewEvidenceByPr[12], {
+    responseHeadSha: "head-2",
+    responseDiffFingerprint: "patch-id:two",
+    responseChange: "material",
+  });
+  const action = enriched().find((action) => action.kind === "request-review");
   assert.equal(action.deltaFrom, "head-1");
   assert.equal(action.previousReviewSessionId, "previous");
   assert.equal(action.previousReviewReceiptId, "previous-task");
   assert.equal(action.ticketUrl, undefined);
-  assert.match(action.brief, /Paste the previous report's findings/);
+  assert.match(action.brief, /material changes since head-1/);
+  assert.match(action.brief, /do not report them again/);
 });
 
 test("review brief uses the planner's merged PR when saved state holds a partial record", () => {

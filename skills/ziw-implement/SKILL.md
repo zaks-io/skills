@@ -30,17 +30,19 @@ One ticket, the repo config, and the branch or worktree you were given.
    run the full gate.
 6. Match each acceptance criterion to a test, check, or result you saw this
    session.
-7. If the change is risky or you're unsure of it, run `ziw-code-review` as
-   author QA and fix what it finds. This doesn't count as the independent
-   review.
-8. Run [Create PR](../ziw-pr/SKILL.md) to open a draft PR linked to the ticket.
+7. Run [Create PR](../ziw-pr/SKILL.md) to open a draft PR linked to the ticket.
+   The change gets its one review after this; don't review it yourself.
 
 ## Review feedback
 
-When review findings or failing checks come back, fix only those, push to the
-same branch, and rerun the affected checks.
+When review findings or failing checks come back, handle only those. Fix valid
+defects, decline the rest with a reason, and fix or skip nits. Resolve each
+hosted-review thread you handled. Push to the same branch and rerun the
+affected checks. Report each finding's outcome and whether your code changed
+materially since the review: new logic or a rewrite is material; fixes,
+declines, and mechanical conflict resolution are minor.
 
 ## Done
 
 Report the PR URL and head, the checks run with results, how each acceptance
-criterion is covered, whether you ran author QA, and any follow-ups.
+criterion is covered, and any follow-ups.

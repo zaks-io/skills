@@ -1,13 +1,18 @@
 import { validateState, validateObservation } from "./planner-input-validator.mjs";
 import { assertIdentityFieldNames, normalizePlannerModel } from "./planner-model.mjs";
 import { isLiveWorker } from "./worker-lifecycle.mjs";
-import { recordReviewRequest, recordReviewResult } from "./review-observations.mjs";
+import {
+  recordReviewRequest,
+  recordReviewResponse,
+  recordReviewResult,
+} from "./review-observations.mjs";
 
 const workerCollections = ["dispatches"];
 const observationFields = new Set([
   "dispatches",
   "reviewRequestsByPr",
   "reviewEvidenceByPr",
+  "reviewResponsesByPr",
   "hostedReviewByPr",
   "scopeIssues",
   "linearIssues",
@@ -128,6 +133,8 @@ export function applyObservations(state, observation) {
     recordReviewRequest(next, pr, request);
   for (const [pr, evidence] of Object.entries(observation.reviewEvidenceByPr ?? {}))
     recordReviewResult(next, pr, evidence);
+  for (const [pr, response] of Object.entries(observation.reviewResponsesByPr ?? {}))
+    recordReviewResponse(next, pr, response);
   for (const [pr, evidence] of Object.entries(observation.hostedReviewByPr ?? {})) {
     const prior = next.hostedReviewByPr?.[pr] ?? {};
     if (evidence.hostedReviewPending === true && !nonempty(evidence.hostedReviewDiffFingerprint))

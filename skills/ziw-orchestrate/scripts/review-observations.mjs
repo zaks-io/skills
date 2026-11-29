@@ -104,14 +104,45 @@ export function recordReviewResult(state, pr, evidence) {
   if (evidence.blockingFindings != null && evidence.blockingFindings !== result.blockingFindings)
     fail("review verdict contradicts its blocking findings");
   if (request.status === "completed") {
-    if (isDeepStrictEqual({ ...state.reviewEvidenceByPr?.[pr], ...verifiedIdentity }, result)) {
-      state.reviewEvidenceByPr[pr] = result;
+    const { review: saved, response } = splitResponse(state.reviewEvidenceByPr?.[pr]);
+    if (isDeepStrictEqual({ ...saved, ...verifiedIdentity }, result)) {
+      state.reviewEvidenceByPr[pr] = { ...result, ...response };
       state.reviewRequestsByPr[pr] = { ...request, ...verifiedIdentity };
       return;
     }
     fail("the completed review has a different result; recover the review session");
   }
   if (request.status !== "running") fail("the review request is not running");
+  // A new review replaces the evidence, so an earlier author response never carries over.
   (state.reviewEvidenceByPr ??= {})[pr] = result;
   state.reviewRequestsByPr[pr] = { ...request, ...verifiedIdentity, status: "completed" };
+}
+
+const RESPONSE_FIELDS = ["responseHeadSha", "responseDiffFingerprint", "responseChange"];
+const splitResponse = (evidence = {}) => {
+  const entries = Object.entries(evidence);
+  return {
+    review: Object.fromEntries(entries.filter(([key]) => !RESPONSE_FIELDS.includes(key))),
+    response: Object.fromEntries(entries.filter(([key]) => RESPONSE_FIELDS.includes(key))),
+  };
+};
+
+// The author states whether its code changed materially since the saved review.
+// Minor changes close the review; material ones get a review of only that part.
+export function recordReviewResponse(state, pr, response) {
+  const evidence = state.reviewEvidenceByPr?.[pr];
+  if (!["APPROVE", "NEEDS REVISION"].includes(evidence?.reviewVerdict))
+    fail("record the review result before the author's response to it");
+  const request = state.reviewRequestsByPr?.[pr];
+  if (
+    request?.status === "running" &&
+    request.reviewDiffFingerprint === response.reviewDiffFingerprint
+  )
+    fail("a review of this diff is running; record its result instead");
+  state.reviewEvidenceByPr[pr] = {
+    ...evidence,
+    responseHeadSha: response.headSha,
+    responseDiffFingerprint: response.reviewDiffFingerprint,
+    responseChange: response.change,
+  };
 }

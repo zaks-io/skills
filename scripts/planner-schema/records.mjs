@@ -70,6 +70,9 @@ export const evidenceProperties = {
   ...fields("labels issueLabels prLabels riskLabels", labels),
   ...fields("independentReviewCount unresolvedReviewThreads unresolvedThreads", evidenceCount),
   riskTier: { type: "string", enum: ["low", "medium", "high"] },
+  // The author's answer to the saved review: whether its code changed materially since.
+  ...fields("responseHeadSha responseDiffFingerprint", { type: "string", pattern: "\\S" }),
+  responseChange: { enum: ["minor", "material"] },
 };
 
 const issueKey = { type: "string", pattern: "^[A-Za-z][A-Za-z0-9]*-[0-9]+$" };
@@ -143,6 +146,15 @@ const canonicalIssueProperties = {
 
 export const definitions = {
   evidence: { type: "object", additionalProperties: false, properties: evidenceProperties },
+  reviewResponse: {
+    type: "object",
+    additionalProperties: false,
+    required: ["headSha", "reviewDiffFingerprint", "change"],
+    properties: {
+      ...fields("headSha reviewDiffFingerprint", { type: "string", pattern: "\\S" }),
+      change: { enum: ["minor", "material"] },
+    },
+  },
   checks: {
     type: "object",
     properties: { state: text, ...fields("failed pending", { type: "array" }) },

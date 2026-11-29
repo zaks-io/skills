@@ -36,7 +36,7 @@ reference rather than an eleventh skill. Measure real use before further splits.
 | `ziw-triage`       | Keep, watch size      | Makes tickets ready or routes each to one next owner before Orchestrate runs. Merging it into Orchestrate would make the loop heavier.                                                   |
 | `ziw-orchestrate`  | Keep, script hot path | Owns the work loop. The planner scripts decide; the skill maps each planner action to what the agent does.                                                                               |
 | `ziw-implement`    | Keep                  | Delivers one ticket as a draft PR, using Create PR.                                                                                                                                      |
-| `ziw-code-review`  | Keep                  | Shared review gate: optional author QA, and the fresh-context independent review a merge needs.                                                                                          |
+| `ziw-code-review`  | Keep                  | Shared review gate: the one fresh-context independent review each change gets before it leaves draft or merges.                                                                          |
 | `ziw-pr`           | Keep, measure overlap | Shared shipping step for branch-to-PR work, with bounded fix rounds. Merge into Implement later only if standalone PR use is rare and Orchestrator does not need a separate gate.        |
 
 ## Removed Or Demoted
@@ -44,7 +44,7 @@ reference rather than an eleventh skill. Measure real use before further splits.
 | Skill or workflow   | Decision                       | Why                                                                                                                                                      |
 | ------------------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ziw-remote-ticket` | Demoted from publishable skill | Remote Cursor ticket handling is provider-specific delegation glue. It now lives in `.agents/remote-cursor-ticket.md` instead of public skill discovery. |
-| `ziw-review`        | Merged into `ziw-code-review`  | It was a thin scheduler around the same review. Two review skills confused callers; one skill with author QA and independent modes replaced them.        |
+| `ziw-review`        | Merged into `ziw-code-review`  | It was a thin scheduler around the same review. Two review skills confused callers; one review skill replaced them.                                      |
 | Coverage audit loop | Not present                    | Public research favors one active loop. Add a separate loop only if measured evidence shows the Orchestrator plus Agent Review cannot cover the need.    |
 
 ## Measurement Before Trimming
