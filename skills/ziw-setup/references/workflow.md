@@ -73,6 +73,17 @@ estimate when config requires one.
 | Risk        | `risk-normal`, `risk-security-sensitive`, `risk-schema`, `risk-cross-cutting` |
 | Human merge | `needs-human-merge` on the PR                                                 |
 
+## Review
+
+- Each PR gets one independent review of its own diff against its merge base,
+  once the code is finished and before the PR leaves draft. Never review
+  individual commits or pushes.
+- Fixed or declined findings, check fixes, base merges, and mechanical conflict
+  resolution need no new round. Only a material change after the review, such
+  as new logic or a rewrite, gets reviewed, and only that change.
+- A finding needs a concrete failure path that the diff causes. Nits never
+  block and never earn another round.
+
 ## Rules for every skill
 
 1. Stay in scope. Recommend follow-ups; don't do them.

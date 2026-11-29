@@ -86,20 +86,24 @@ export const state = {
 const observation = {
   type: "object",
   additionalProperties: false,
-  properties: Object.fromEntries(
-    [
-      "dispatches",
-      "reviewRequestsByPr",
-      "reviewEvidenceByPr",
-      "hostedReviewByPr",
-      "scopeIssues",
-      "linearIssues",
-      "workerLimit",
-      "preparations",
-      "mergeResultsByPr",
-      "pullRequests",
-    ].map((name) => [name, stateProperties[name]]),
-  ),
+  properties: {
+    ...Object.fromEntries(
+      [
+        "dispatches",
+        "reviewRequestsByPr",
+        "reviewEvidenceByPr",
+        "hostedReviewByPr",
+        "scopeIssues",
+        "linearIssues",
+        "workerLimit",
+        "preparations",
+        "mergeResultsByPr",
+        "pullRequests",
+      ].map((name) => [name, stateProperties[name]]),
+    ),
+    // Applied onto the saved review evidence; never persisted under this name.
+    reviewResponsesByPr: prMap(ref("reviewResponse")),
+  },
 };
 const snapshotProperties = {
   v: { const: 3 },

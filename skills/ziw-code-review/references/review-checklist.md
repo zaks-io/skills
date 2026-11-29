@@ -6,14 +6,15 @@ Use this bug taxonomy for review. Report zero-finding categories only when usefu
 
 - P0: exploit, data loss, irreversible destructive action, credential exposure, or guaranteed outage.
 - P1: correctness, security, authorization, migration, concurrency, or API-contract bug that can break a real workflow.
-- P2: important regression, missing edge-case handling, test gap around risky behavior, or maintainability issue with clear failure mode.
-- P3: style, naming, preference, or optional cleanup. Suppress by default.
+- P2: important regression, missing edge-case handling, test gap around risky behavior, or maintainability issue with clear failure mode. Never blocks.
+- P3: style, naming, preference, or optional cleanup. Never report.
 
 ## Evidence gate
 
 Before reporting a finding:
 
-1. Quote or cite the exact source line that creates the risk.
+1. Quote or cite the exact source line the diff added or changed that creates
+   the risk. Pre-existing code is out of scope.
 2. Explain the concrete failure path, not just the pattern name.
 3. Check whether framework/repo conventions handle it elsewhere.
 4. Assign confidence from 1 to 10.

@@ -273,7 +273,8 @@ test("the published worked example records a complete delivery and review", (t) 
   assert.equal(state.dispatches[0].status, "returned");
   assert.equal(state.dispatches[0].prNumber, 42);
   assert.equal(state.reviewRequestsByPr[42].status, "completed");
-  assert.equal(state.reviewEvidenceByPr[42].reviewVerdict, "APPROVE");
+  assert.equal(state.reviewEvidenceByPr[42].reviewVerdict, "NEEDS REVISION");
+  assert.equal(state.reviewEvidenceByPr[42].authorResponses[0].change, "minor");
   assert.equal(state.preparations[0].outcome, "ready");
   assert.equal(state.mergeResultsByPr[42].postMergeCheck, "passed");
 });

@@ -35,14 +35,20 @@ node "$S/planner-state.mjs" worker --repo example/app --state "$ZIW_STATE" \
 node "$S/planner-state.mjs" review-request --repo example/app --state "$ZIW_STATE" \
   --pr 42 --session R1 --receipt RT1 --head h1 --fingerprint patch-id:fp1
 node "$S/planner-state.mjs" review-result --repo example/app --state "$ZIW_STATE" \
-  --pr 42 --session R1 --receipt RT1 --verdict APPROVE --count 1
+  --pr 42 --session R1 --receipt RT1 --verdict "NEEDS REVISION" --count 1
+node "$S/planner-state.mjs" review-response --repo example/app --state "$ZIW_STATE" \
+  --pr 42 --session R1 --receipt RT1 --head h2 --fingerprint patch-id:fp2 --change minor
 ```
 
 A failed or stopped review uses `review-request --status failed|stopped` with
 its saved identity. Results fill head and fingerprint from the matching request
 and complete it atomically. `--count 1` means one fresh independent review.
-`NEEDS REVISION` records blocking findings. Author QA cannot satisfy review.
+`NEEDS REVISION` records blocking findings.
 Replay preserves terminal results; superseded identities cannot finish newer work.
+`review-response` saves the author's answer for that diff under the review it
+answers, named by that review's identity: `minor` closes the review, `material`
+gets a review of only the change. Once material, later answers stay material.
+A new review result replaces them.
 
 ## Preparation and merges
 

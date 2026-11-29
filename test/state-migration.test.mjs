@@ -35,6 +35,22 @@ const decisions = ({ actions, waits, holds }) => ({
   waits,
   holds,
 });
+// One review per change: beb146d re-reviewed every diff change. A change after
+// the review now asks the author whether it was material, and a blocking review
+// lets the author close it by declining every finding.
+const oneReviewPerChange = (action) => {
+  if (action.kind === "request-review" && action.deltaFrom)
+    return {
+      target: action.target,
+      kind: "record-review-response",
+      owner: "orchestrator",
+      reason: "REVIEW_RESPONSE_REQUIRED",
+      reviewedHeadSha: action.deltaFrom,
+      reviewDiffFingerprint: action.reviewDiffFingerprint,
+    };
+  return action;
+};
+const respondableFix = { respondsToReview: true, reviewDiffFingerprint: "patch-id:one" };
 for (const name of fs
   .readdirSync("test/fixtures/planner-parity")
   .filter((name) => name.endsWith(".json"))) {
@@ -60,7 +76,16 @@ for (const name of fs
             },
           ],
         }
-      : input.expected;
+      : {
+          ...input.expected,
+          actions: input.expected.actions
+            .map(oneReviewPerChange)
+            .map((action) =>
+              name === "review-blocking.json" && action.kind === "route-fix"
+                ? { ...action, ...respondableFix }
+                : action,
+            ),
+        };
     assert.deepEqual(decisions(planTick({ ...input, state })), expected);
   });
 }

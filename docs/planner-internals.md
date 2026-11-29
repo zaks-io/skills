@@ -121,10 +121,23 @@ reviewer cover follow-up changes.
 
 Requests use the current fingerprint as their idempotency key, falling back to
 the head. Failed reviews retry with a fresh session while previous request
-identities remain protected. Follow-up review briefs require recovery of the
-previous report and include its findings in the new review context.
-`previousReviewHeadForPr` supplies `deltaFrom` when prior clean or
-blocking evidence covers a different diff. `currentReviewStatus` and
+identities remain protected.
+
+Each change gets one review. Blocking findings the author has not answered
+route to it as `route-fix`; its record saves the author's answer once it has
+fixed or declined them. When the diff moves past saved local evidence without
+an answer, `prDisposition` emits `record-review-response` instead of another
+review. `recordReviewResponse` appends the answer to the evidence's
+`authorResponses`, bound to the review's session or receipt so a replayed
+answer cannot land on a newer review; only a review migrated without an
+identity takes an anonymous answer. An exact replay changes nothing, and once
+one answer is material, later ones must be too. `authorResponseForPr` honors the latest answer only while it
+covers the current diff. A minor answer makes `evidenceForPr` treat the review
+as clean for that diff, ahead of GitHub approvals, and `hostedReviewForPr`
+carries a hosted review that covered the reviewed diff or a minor-answered
+one. A material answer requests a delta review, where `previousReviewHeadForPr`
+supplies `deltaFrom` and the brief names the previous report so its findings
+aren't repeated. A new review result replaces the answers. `currentReviewStatus` and
 `mergeEligibilityDecision` apply local verdict blockers only when their evidence
 covers the current diff. Migration refuses saved conformance that gated merge; see the table.
 Truncated review threads hold merge and the human-merge label.

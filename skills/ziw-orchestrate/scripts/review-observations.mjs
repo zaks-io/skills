@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
+import { diffCoverage } from "./workflow-contract.mjs";
 
 const nonempty = (value) => typeof value === "string" && value.trim().length > 0;
 const hasIdentity = (value) => Boolean(value?.sessionId || value?.receiptId);
@@ -104,14 +105,59 @@ export function recordReviewResult(state, pr, evidence) {
   if (evidence.blockingFindings != null && evidence.blockingFindings !== result.blockingFindings)
     fail("review verdict contradicts its blocking findings");
   if (request.status === "completed") {
-    if (isDeepStrictEqual({ ...state.reviewEvidenceByPr?.[pr], ...verifiedIdentity }, result)) {
-      state.reviewEvidenceByPr[pr] = result;
+    const { authorResponses, ...saved } = state.reviewEvidenceByPr?.[pr] ?? {};
+    if (isDeepStrictEqual({ ...saved, ...verifiedIdentity }, result)) {
+      state.reviewEvidenceByPr[pr] = { ...result, ...(authorResponses ? { authorResponses } : {}) };
       state.reviewRequestsByPr[pr] = { ...request, ...verifiedIdentity };
       return;
     }
     fail("the completed review has a different result; recover the review session");
   }
   if (request.status !== "running") fail("the review request is not running");
+  // A new review replaces the evidence, so an earlier author response never carries over.
   (state.reviewEvidenceByPr ??= {})[pr] = result;
   state.reviewRequestsByPr[pr] = { ...request, ...verifiedIdentity, status: "completed" };
+}
+
+// The author answers whether its own code changed materially since the saved
+// review, after handling its findings. Minor answers close the review; a
+// material one gets a review of only that change.
+export function recordReviewResponse(state, pr, response) {
+  const evidence = state.reviewEvidenceByPr?.[pr];
+  if (!["APPROVE", "NEEDS REVISION"].includes(evidence?.reviewVerdict))
+    fail("record the review result before the author's response to it");
+  // Reviews migrated from beb146d have no identity; every review recorded since does.
+  const anonymous = !hasIdentity(evidence) && !hasIdentity(response);
+  if (!anonymous && !sameReview(evidence, response))
+    fail("this response answers a different review; recover the current one");
+  const request = state.reviewRequestsByPr?.[pr];
+  const answered = {
+    headSha: response.headSha,
+    reviewDiffFingerprint: response.reviewDiffFingerprint,
+  };
+  const sameDiff = (entry) =>
+    diffCoverage(
+      entry.reviewDiffFingerprint,
+      entry.headSha,
+      answered.reviewDiffFingerprint,
+      answered.headSha,
+    ) !== false;
+  if (request?.status === "running" && sameDiff(request))
+    fail("a review of this diff is running; record its result instead");
+  const saved = evidence.authorResponses ?? [];
+  const replay = saved.some(
+    (entry) =>
+      entry.headSha === answered.headSha &&
+      entry.reviewDiffFingerprint === answered.reviewDiffFingerprint &&
+      entry.change === response.change,
+  );
+  if (replay) return;
+  // Answers are cumulative since the review, so a material change stays material.
+  if (response.change === "minor" && saved.some((entry) => entry.change === "material"))
+    fail("the code already changed materially since this review; answer material");
+  const earlier = saved.filter((entry) => !sameDiff(entry));
+  state.reviewEvidenceByPr[pr] = {
+    ...evidence,
+    authorResponses: [...earlier, { ...answered, change: response.change }],
+  };
 }

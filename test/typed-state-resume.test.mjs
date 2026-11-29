@@ -4,6 +4,8 @@ import { mkdtempSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { enrichActions } from "../skills/ziw-orchestrate/scripts/action-briefs.mjs";
+import { planTick } from "../skills/ziw-orchestrate/scripts/tick-plan.mjs";
 
 const scripts = path.resolve("skills/ziw-orchestrate/scripts");
 function fixture(t) {
@@ -146,6 +148,77 @@ test("typed commands resume selected delivery and review in fresh processes", (t
   assert.equal(f.plan().actions[0].kind, "mark-ready");
   assert.deepEqual(f.read().dispatches[0].footprint, ["src/search-1.ts"]);
   assert.equal(f.read().actionRecords, undefined);
+});
+
+test("one review per change: the author's answer closes a blocking review", (t) => {
+  const f = fixture(t);
+  f.success(launch);
+  f.success(returned);
+  const pr = (headSha, reviewDiffFingerprint) => ({
+    number: 42,
+    issueKey: "EXA-1",
+    url: "https://github.com/example/app/pull/42",
+    baseRefName: "main",
+    state: "open",
+    isDraft: true,
+    headSha,
+    reviewDiffFingerprint,
+    changedFiles: 1,
+    checks: { state: "SUCCESS", failed: [], pending: [] },
+  });
+  const config = { readyState: "Todo", mergeAuthority: "human", hostedReviewRiskTiers: [] };
+  const actions = () => {
+    const state = f.read();
+    const plan = planTick({ snapshot: f.snapshot, state, config });
+    return enrichActions(plan, { snapshot: f.snapshot, state, config, stateFile: f.state }).actions;
+  };
+  const runRecord = (action, change, expectedStatus = 0) => {
+    const argv = action.record.argv.map((value) => (value === "<minor|material>" ? change : value));
+    const result = spawnSync(process.execPath, argv.slice(1), { encoding: "utf8" });
+    assert.equal(result.status, expectedStatus, result.stderr);
+    return result;
+  };
+  const result = ["review-result", "--pr", "42", "--session", "R1", "--count", "1"];
+  f.snapshot.linear.issues[0].url = "https://linear.app/example/issue/EXA-1";
+
+  f.snapshot.prs = [pr("h1", "patch-id:fp1")];
+  f.success(review);
+  f.success([...result, "--verdict", "NEEDS REVISION"]);
+  const fix = actions().find((action) => action.kind === "route-fix");
+  assert.ok(fix.record.argv.includes("review-response"));
+
+  // The worker pushed its fixes; its findings go back to it once and its answer closes them.
+  f.snapshot.prs = [pr("h2", "patch-id:fp2")];
+  const kinds = actions().map((action) => action.kind);
+  assert.ok(!kinds.includes("request-review"), JSON.stringify(kinds));
+  runRecord(
+    actions().find((action) => action.kind === "route-fix"),
+    "minor",
+  );
+  assert.deepEqual(
+    actions()
+      .filter((action) => action.target === "pr:42")
+      .map((action) => action.kind),
+    ["mark-ready"],
+  );
+
+  // A base merge that keeps the patch keeps the answer; a later author push asks again.
+  f.snapshot.prs = [pr("h3", "patch-id:fp2")];
+  assert.equal(actions().find((action) => action.target === "pr:42").kind, "mark-ready");
+  f.snapshot.prs = [pr("h4", "patch-id:fp4")];
+  runRecord(
+    actions().find((action) => action.kind === "record-review-response"),
+    "material",
+  );
+  const delta = actions().find((action) => action.kind === "request-review");
+  assert.equal(delta.deltaFrom, "h1");
+
+  // A material change since the review stays material until that delta is reviewed.
+  f.snapshot.prs = [pr("h5", "patch-id:fp5")];
+  const again = actions().find((action) => action.kind === "record-review-response");
+  assert.match(runRecord(again, "minor", 1).stderr, /already changed materially/);
+  runRecord(again, "material");
+  assert.equal(actions().find((action) => action.kind === "request-review").deltaFrom, "h1");
 });
 
 test("init can restore default scope and cap without losing a worker", (t) => {

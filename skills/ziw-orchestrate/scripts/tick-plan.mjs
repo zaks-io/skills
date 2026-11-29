@@ -129,7 +129,37 @@ export const evidenceForPr = (state, pr, config) => {
     currentFingerprint,
     pr.headSha,
   );
-  const currentRevisionVerdict = coverage === true && reviewVerdictKind(explicit) === "revision";
+  // A review covers the code it read: findings the author handled and other minor
+  // changes keep it current, while a material change needs a delta review.
+  const response = authorResponseForPr(state, pr);
+  const answered =
+    response === "minor"
+      ? {
+          hasReviewEvidence: true,
+          reviewEvidenceCurrent: true,
+          reviewVerdict: "APPROVE",
+          blockingFindings: false,
+          changesRequested: false,
+          reviewedHeadSha: pr.headSha,
+          ...(currentFingerprint
+            ? {
+                reviewDiffFingerprint: currentFingerprint,
+                reviewedDiffFingerprint: currentFingerprint,
+              }
+            : {}),
+        }
+      : response === "material"
+        ? {
+            hasReviewEvidence: false,
+            reviewEvidenceCurrent: false,
+            reviewVerdict: undefined,
+            blockingFindings: false,
+            changesRequested: false,
+            ...(currentFingerprint ? { reviewDiffFingerprint: currentFingerprint } : {}),
+          }
+        : null;
+  const currentRevisionVerdict =
+    !answered && coverage === true && reviewVerdictKind(explicit) === "revision";
   const bots = hostedReviewBots(config);
   const currentApprovals = Object.entries(pr.latestReviews ?? {}).filter(
     ([login, review]) =>
@@ -147,11 +177,13 @@ export const evidenceForPr = (state, pr, config) => {
           reviewedHeadSha: pr.headSha,
           reviewedDiffFingerprint: currentFingerprint,
           reviewVerdict: "APPROVE",
-          changesRequested: Boolean(explicit.changesRequested || currentRevisionVerdict),
+          changesRequested: Boolean(
+            (!answered && explicit.changesRequested) || currentRevisionVerdict,
+          ),
         }
       : {};
-  if (currentApprovals.length > 0) return { ...explicit, ...githubEvidence };
-
+  if (currentApprovals.length > 0) return { ...explicit, ...answered, ...githubEvidence };
+  if (answered) return { ...explicit, ...answered };
   if (coverage === false) {
     return {
       ...explicit,
@@ -186,27 +218,67 @@ const reviewDiffFingerprintForPr = (state, pr) =>
   state.reviewDiffByPr?.[pr.number] ??
   state.reviewDiffByPr?.[String(pr.number ?? "")];
 
+const coversDiff = (fingerprint, headSha, diff) =>
+  diffCoverage(fingerprint, headSha, diff.reviewDiffFingerprint, diff.headSha) === true;
+
+// The author's latest answer to the saved review, when it covers the current
+// diff: "minor", "material", or null once the code has moved on.
+const authorResponseForPr = (state, pr) => {
+  const evidence = state.reviewEvidenceByPr?.[pr.number] ?? {};
+  const latest = toArray(evidence.authorResponses).at(-1);
+  if (!latest || reviewVerdictKind(evidence) === null || !evidence.reviewedDiffFingerprint)
+    return null;
+  return coversDiff(reviewDiffFingerprintForPr(state, pr), pr.headSha, latest)
+    ? latest.change
+    : null;
+};
+
+// Diffs the saved review vouches for: the one it read and each the author called minor.
+const vouchedDiffs = (evidence = {}) => [
+  { headSha: evidence.reviewedHeadSha, reviewDiffFingerprint: evidence.reviewedDiffFingerprint },
+  ...toArray(evidence.authorResponses).filter((entry) => entry.change === "minor"),
+];
+
+const ANSWERED_HOSTED_REVIEW_STATES = new Set([...COMPLETED_REVIEW_STATES, "changes_requested"]);
+
 export const hostedReviewForPr = (state, pr, config) => {
   const record = state.hostedReviewByPr?.[pr.number] ?? {};
   const currentFingerprint = reviewDiffFingerprintForPr(state, pr);
   const bots = hostedReviewBots(config);
-  const complete = Object.entries(pr.latestReviews ?? {}).some(
-    ([login, review]) =>
-      review.authorType === "Bot" &&
-      bots.has(normalizeLogin(login)) &&
+  const botReviews = Object.entries(pr.latestReviews ?? {}).filter(
+    ([login, review]) => review.authorType === "Bot" && bots.has(normalizeLogin(login)),
+  );
+  const complete = botReviews.some(
+    ([, review]) =>
       COMPLETED_REVIEW_STATES.has(normalize(review.state)) &&
       reviewCoversPr(review, currentFingerprint, pr),
   );
+  // A hosted review of a diff the local review vouches for still covers minor
+  // author changes since; one of code that later changed materially does not.
+  const diffs = vouchedDiffs(state.reviewEvidenceByPr?.[pr.number]);
+  const carried =
+    authorResponseForPr(state, pr) === "minor" &&
+    ((record.hostedReviewComplete === true &&
+      diffs.some((diff) =>
+        coversDiff(record.hostedReviewDiffFingerprint, record.hostedReviewHeadSha, diff),
+      )) ||
+      botReviews.some(
+        ([, review]) =>
+          ANSWERED_HOSTED_REVIEW_STATES.has(normalize(review.state)) &&
+          diffs.some((diff) =>
+            coversDiff(review.reviewDiffFingerprint, review.headSha ?? review.commitSha, diff),
+          ),
+      ));
+  const current = {
+    hostedReviewComplete: true,
+    hostedReviewDiffFingerprint: currentFingerprint,
+    hostedReviewHeadSha: pr.headSha,
+  };
   return {
-    ...(complete
-      ? {
-          hostedReviewComplete: true,
-          hostedReviewDiffFingerprint: currentFingerprint,
-          hostedReviewHeadSha: pr.headSha,
-        }
-      : {}),
+    ...(complete ? current : {}),
     ...record,
     ...(record.skipped == null ? {} : { hostedReviewSkipped: record.skipped }),
+    ...(carried ? { ...current, hostedReviewPending: false } : {}),
   };
 };
 
@@ -406,19 +478,63 @@ const prDisposition = (state, config, pr, issues) => {
   const explicitEvidence = (state.reviewEvidenceByPr ?? {})[pr.number];
   const hostedReviewsDelta =
     !facts.draft && facts.hostedReviewBlocked && reviewVerdictKind(explicitEvidence) === "clean";
+  const locallyReviewed = reviewVerdictKind(explicitEvidence) !== null;
+  const answer = authorResponseForPr(state, pr);
+  const existingRequest = reviewRequestForPr(state, pr);
+  const reviewInFlight =
+    existingRequest &&
+    !["completed", "failed", "stopped"].includes(normalize(existingRequest.status));
+  // Blocking findings reach the author even after the diff moves on; only its
+  // answer, given once it fixed or declined each one, clears them.
+  const unhandledFindings =
+    reviewVerdictKind(explicitEvidence) === "revision" &&
+    toArray(explicitEvidence.authorResponses).length === 0 &&
+    !reviewInFlight;
   // Known scope drift is fixed before review, readiness, or hosted review.
-  if (review.status === "blocking" || facts.scopeMismatch) {
+  if (review.status === "blocking" || facts.scopeMismatch || unhandledFindings) {
     return {
       bucket: "actions",
-      value: { target, kind: "route-fix", owner, reason: "FIX_REQUIRED" },
+      value: {
+        target,
+        kind: "route-fix",
+        owner,
+        reason: "FIX_REQUIRED",
+        ...(reviewVerdictKind(explicitEvidence) === "revision" && !answer
+          ? { respondsToReview: true, ...(reviewDiffFingerprint ? { reviewDiffFingerprint } : {}) }
+          : {}),
+      },
+    };
+  }
+  // One review per change: after the code moves past it, the author says whether
+  // the change was material before anything is reviewed again.
+  const changedSinceReview =
+    locallyReviewed &&
+    diffCoverage(
+      explicitEvidence.reviewedDiffFingerprint,
+      explicitEvidence.reviewedHeadSha,
+      reviewDiffFingerprint,
+      pr.headSha,
+    ) === false;
+  if (
+    changedSinceReview &&
+    !reviewInFlight &&
+    !answer &&
+    (review.status === "missing" || facts.hostedReviewBlocked)
+  ) {
+    return {
+      bucket: "actions",
+      value: {
+        target,
+        kind: "record-review-response",
+        owner: "orchestrator",
+        reason: "REVIEW_RESPONSE_REQUIRED",
+        reviewedHeadSha: explicitEvidence.reviewedHeadSha,
+        ...(reviewDiffFingerprint ? { reviewDiffFingerprint } : {}),
+      },
     };
   }
   if (review.status === "missing" && !hostedReviewsDelta) {
-    const existingRequest = reviewRequestForPr(state, pr);
-    if (
-      existingRequest &&
-      !["completed", "failed", "stopped"].includes(normalize(existingRequest.status))
-    ) {
+    if (reviewInFlight) {
       return {
         bucket: "waits",
         value: { target, signal: "review", reason: "REVIEW_IN_FLIGHT" },

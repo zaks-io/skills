@@ -249,6 +249,47 @@ export function enrichActions(plan, { snapshot, state, config, stateFile = confi
           ),
         };
       }
+      if (
+        action.kind === "record-review-response" ||
+        (action.kind === "route-fix" && action.respondsToReview)
+      ) {
+        const number = Number(action.target.slice(3));
+        const pr = prs.find((candidate) => candidate.number === number);
+        const headSha = required(pr?.headSha, `${action.target} headSha`);
+        const fingerprint = required(
+          action.reviewDiffFingerprint,
+          `${action.target} reviewDiffFingerprint`,
+        );
+        if (action.kind === "record-review-response")
+          required(action.reviewedHeadSha, `${action.target} saved review head`);
+        const review = state.reviewEvidenceByPr?.[number] ?? {};
+        // Names the review being answered; reviews migrated from beb146d have no identity.
+        const answered = review.sessionId
+          ? ["--session", review.sessionId]
+          : review.receiptId
+            ? ["--receipt", review.receiptId]
+            : [];
+        return {
+          ...action,
+          prNumber: number,
+          headSha,
+          record: record(
+            "review-response",
+            [
+              "--pr",
+              String(number),
+              ...answered,
+              "--head",
+              headSha,
+              "--fingerprint",
+              fingerprint,
+              "--change",
+              "<minor|material>",
+            ],
+            options,
+          ),
+        };
+      }
       if (action.kind === "request-review") {
         const number = Number(action.target.slice(3));
         const pr = prs.find((candidate) => candidate.number === number);
@@ -272,7 +313,7 @@ export function enrichActions(plan, { snapshot, state, config, stateFile = confi
         const brief =
           `Use ziw-code-review in independent mode on ${prUrl}. Base ${base}.\nFingerprint ${fingerprint}.` +
           (action.deltaFrom
-            ? ` Review only changes since ${action.deltaFrom}. Paste the previous report's findings from ${previous.previousReviewSessionId ?? previous.previousReviewReceiptId ?? "the previous review report"} and confirm they are fixed.`
+            ? ` Review only the author's material changes since ${action.deltaFrom}. The author already fixed or declined the findings in ${previous.previousReviewSessionId ?? previous.previousReviewReceiptId ?? "the previous review report"}; do not report them again.`
             : "") +
           (ticket ? ` Criteria: ${required(ticket.url, "linked ticket URL")}.` : "");
         return {

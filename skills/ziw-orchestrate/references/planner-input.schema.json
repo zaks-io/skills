@@ -248,7 +248,36 @@
         "unresolvedThreads": {
           "anyOf": [{ "type": "integer", "minimum": 0 }, { "type": "boolean" }, { "type": "array" }]
         },
-        "riskTier": { "type": "string", "enum": ["low", "medium", "high"] }
+        "riskTier": { "type": "string", "enum": ["low", "medium", "high"] },
+        "authorResponses": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["headSha", "reviewDiffFingerprint", "change"],
+            "properties": {
+              "headSha": { "type": "string", "pattern": "\\S" },
+              "reviewDiffFingerprint": { "type": "string", "pattern": "\\S" },
+              "change": { "enum": ["minor", "material"] }
+            }
+          }
+        }
+      },
+      "dependencies": {
+        "authorResponses": ["reviewVerdict", "reviewedHeadSha", "reviewedDiffFingerprint"]
+      }
+    },
+    "reviewResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["headSha", "reviewDiffFingerprint", "change"],
+      "properties": {
+        "headSha": { "type": "string", "pattern": "\\S" },
+        "reviewDiffFingerprint": { "type": "string", "pattern": "\\S" },
+        "change": { "enum": ["minor", "material"] },
+        "sessionId": { "type": "string", "pattern": "\\S" },
+        "receiptId": { "type": "string", "pattern": "\\S" }
       }
     },
     "checks": {
@@ -1547,7 +1576,12 @@
             }
           }
         },
-        "pullRequests": { "type": "array", "items": { "$ref": "#/definitions/pullRequest" } }
+        "pullRequests": { "type": "array", "items": { "$ref": "#/definitions/pullRequest" } },
+        "reviewResponsesByPr": {
+          "type": "object",
+          "propertyNames": { "pattern": "^[1-9][0-9]*$" },
+          "additionalProperties": { "$ref": "#/definitions/reviewResponse" }
+        }
       }
     },
     "snapshot": {

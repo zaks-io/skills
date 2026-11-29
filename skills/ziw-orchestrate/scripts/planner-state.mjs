@@ -5,12 +5,14 @@ import { assertStateVersion, updateStateFile, validateBoundState } from "./state
 import { convertState } from "./state-migration.mjs";
 import { commandObservation } from "./state-commands.mjs";
 
-const usage = `Usage: node planner-state.mjs <init|record|worker|review-request|review-result|preparation|merge-result|migrate> --repo <owner/repo> --state <file>
+const usage = `Usage: node planner-state.mjs <init|record|worker|review-request|review-result|review-response|preparation|merge-result|migrate> --repo <owner/repo> --state <file>
   init [--scope K,K|default] [--worker-cap N|default]
   record <observations.json|->
   worker [--issue K] [--branch B] [--footprint F ...] [--session S] [--receipt R] [--run W] --status running|returned|failed|stopped [--pr N]
   review-request --pr N [--session S] [--receipt R] [--head H --fingerprint F] [--status running|failed|stopped]
   review-result --pr N [--session S] [--receipt R] --verdict APPROVE|"NEEDS REVISION" --count N
+  review-response --pr N [--session S] [--receipt R] --head H --fingerprint F --change minor|material
+    (pass the identity of the review it answers; only a migrated review without one takes neither)
   preparation --issue K --outcome ready|needs-slicing|needs-human --reason TEXT --updated-at TIME
   merge-result --pr N --issue K --head H --merge-commit H --check passed|failed [--tracker-updated-at TIME]
   migrate [--dry-run]`;
@@ -63,6 +65,7 @@ export function main(args) {
           "fingerprint",
           "verdict",
           "count",
+          "change",
           "scope",
           "worker-cap",
           "outcome",
@@ -107,6 +110,7 @@ export function main(args) {
       "worker",
       "review-request",
       "review-result",
+      "review-response",
       "preparation",
       "merge-result",
     ].includes(command)

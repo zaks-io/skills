@@ -71,6 +71,10 @@ export const evidenceProperties = {
   ...fields("independentReviewCount unresolvedReviewThreads unresolvedThreads", evidenceCount),
   riskTier: { type: "string", enum: ["low", "medium", "high"] },
 };
+const authorResponseProperties = {
+  ...fields("headSha reviewDiffFingerprint", { type: "string", pattern: "\\S" }),
+  change: { enum: ["minor", "material"] },
+};
 
 const issueKey = { type: "string", pattern: "^[A-Za-z][A-Za-z0-9]*-[0-9]+$" };
 const issueUuid = {
@@ -142,7 +146,36 @@ const canonicalIssueProperties = {
 };
 
 export const definitions = {
-  evidence: { type: "object", additionalProperties: false, properties: evidenceProperties },
+  evidence: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      ...evidenceProperties,
+      // The author's answers to this review, oldest first, one per answered diff.
+      authorResponses: {
+        type: "array",
+        minItems: 1,
+        items: {
+          type: "object",
+          additionalProperties: false,
+          required: ["headSha", "reviewDiffFingerprint", "change"],
+          properties: authorResponseProperties,
+        },
+      },
+    },
+    dependencies: {
+      authorResponses: ["reviewVerdict", "reviewedHeadSha", "reviewedDiffFingerprint"],
+    },
+  },
+  reviewResponse: {
+    type: "object",
+    additionalProperties: false,
+    required: ["headSha", "reviewDiffFingerprint", "change"],
+    properties: {
+      ...authorResponseProperties,
+      ...fields("sessionId receiptId", { type: "string", pattern: "\\S" }),
+    },
+  },
   checks: {
     type: "object",
     properties: { state: text, ...fields("failed pending", { type: "array" }) },
