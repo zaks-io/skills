@@ -278,8 +278,7 @@
         "change": { "enum": ["minor", "material"] },
         "sessionId": { "type": "string", "pattern": "\\S" },
         "receiptId": { "type": "string", "pattern": "\\S" }
-      },
-      "anyOf": [{ "required": ["sessionId"] }, { "required": ["receiptId"] }]
+      }
     },
     "checks": {
       "type": "object",

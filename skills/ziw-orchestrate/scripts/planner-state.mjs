@@ -12,6 +12,7 @@ const usage = `Usage: node planner-state.mjs <init|record|worker|review-request|
   review-request --pr N [--session S] [--receipt R] [--head H --fingerprint F] [--status running|failed|stopped]
   review-result --pr N [--session S] [--receipt R] --verdict APPROVE|"NEEDS REVISION" --count N
   review-response --pr N [--session S] [--receipt R] --head H --fingerprint F --change minor|material
+    (pass the identity of the review it answers; only a migrated review without one takes neither)
   preparation --issue K --outcome ready|needs-slicing|needs-human --reason TEXT --updated-at TIME
   merge-result --pr N --issue K --head H --merge-commit H --check passed|failed [--tracker-updated-at TIME]
   migrate [--dry-run]`;

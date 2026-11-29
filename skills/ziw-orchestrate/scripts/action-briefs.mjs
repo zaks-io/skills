@@ -263,9 +263,12 @@ export function enrichActions(plan, { snapshot, state, config, stateFile = confi
         if (action.kind === "record-review-response")
           required(action.reviewedHeadSha, `${action.target} saved review head`);
         const review = state.reviewEvidenceByPr?.[number] ?? {};
+        // Names the review being answered; reviews migrated from beb146d have no identity.
         const answered = review.sessionId
           ? ["--session", review.sessionId]
-          : ["--receipt", required(review.receiptId, `${action.target} saved review session`)];
+          : review.receiptId
+            ? ["--receipt", review.receiptId]
+            : [];
         return {
           ...action,
           prNumber: number,

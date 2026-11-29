@@ -81,7 +81,7 @@ estimate when config requires one.
 - Fixed or declined findings, check fixes, base merges, and mechanical conflict
   resolution need no new round. Only a material change after the review, such
   as new logic or a rewrite, gets reviewed, and only that change.
-- A finding needs a concrete failure path in code the diff changed. Nits never
+- A finding needs a concrete failure path that the diff causes. Nits never
   block and never earn another round.
 
 ## Rules for every skill

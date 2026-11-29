@@ -342,7 +342,7 @@ test("typed review result binds coverage atomically; failed request clears in-fl
   const unsupported = run("planner-state.mjs", [...response, "small"]);
   assert.equal(unsupported.status, 1);
   const anonymous = response.filter((arg) => !["--session", "R1"].includes(arg));
-  assert.match(run("planner-state.mjs", [...anonymous, "minor"]).stderr, /--session or --receipt/);
+  assert.match(run("planner-state.mjs", [...anonymous, "minor"]).stderr, /a different review/);
   const answered = run("planner-state.mjs", [...response, "material"]);
   assert.equal(answered.status, 0, answered.stderr);
   const material = planTick({ snapshot, state: JSON.parse(readFileSync(file, "utf8")) });
@@ -401,10 +401,76 @@ test("an author response needs a saved review and never races a review of its di
   assert.deepEqual(saved().authorResponses, [
     { headSha: "head-1", reviewDiffFingerprint: "patch-id:one", change: "material" },
   ]);
-  assert.equal(run("planner-state.mjs", response("R2")).status, 0, "re-answers its own diff");
-  assert.equal(saved().authorResponses.at(-1).change, "minor");
+  const downgrade = run("planner-state.mjs", response("R2"));
+  assert.match(downgrade.stderr, /already changed materially/, "material stays material");
+  assert.equal(run("planner-state.mjs", response("R2", "material")).status, 0, "replay");
   assert.equal(run("planner-state.mjs", [...second, "NEEDS REVISION"]).status, 0, "replay");
-  assert.equal(saved().authorResponses.length, 1, "a replayed result keeps the response");
+  assert.deepEqual(saved().authorResponses, [
+    { headSha: "head-1", reviewDiffFingerprint: "patch-id:one", change: "material" },
+  ]);
+});
+
+test("a migrated review without an identity still takes the author's answer", (t) => {
+  const { file } = fixture(t);
+  const common = ["--repo", repo, "--state", file, "--pr", "12"];
+  assert.equal(run("planner-state.mjs", ["init", "--repo", repo, "--state", file]).status, 0);
+  const state = JSON.parse(readFileSync(file, "utf8"));
+  state.reviewEvidenceByPr = {
+    12: {
+      reviewVerdict: "NEEDS REVISION",
+      blockingFindings: true,
+      reviewedHeadSha: "head-1",
+      reviewedDiffFingerprint: "patch-id:one",
+      independentReviewCount: 1,
+    },
+  };
+  writeFileSync(file, JSON.stringify(state));
+  const snapshot = {
+    v: 3,
+    repo,
+    prs: [
+      {
+        number: 12,
+        state: "open",
+        isDraft: true,
+        headSha: "head-2",
+        reviewDiffFingerprint: "patch-id:two",
+        changedFiles: 1,
+        checks: { state: "SUCCESS" },
+      },
+    ],
+    linear: { issues: [] },
+  };
+  const config = { stateFile: file };
+  const saved = () => JSON.parse(readFileSync(file, "utf8"));
+  const fix = enrichActions(planTick({ snapshot, state: saved(), config }), {
+    snapshot,
+    state: saved(),
+    config,
+  }).actions.find((action) => action.kind === "route-fix");
+  const argv = fix.record.argv.slice(1);
+  assert.equal(argv.includes("--session") || argv.includes("--receipt"), false);
+  const answer = (head, fingerprint, extra = []) =>
+    run("planner-state.mjs", [
+      "review-response",
+      ...common,
+      ...extra,
+      "--head",
+      head,
+      "--fingerprint",
+      fingerprint,
+      "--change",
+      "minor",
+    ]);
+  assert.match(answer("head-2", "patch-id:two", ["--session", "R9"]).stderr, /a different review/);
+  assert.equal(answer("head-2", "patch-id:two").status, 0);
+  assert.equal(answer("head-3", "patch-id:three").status, 0);
+  assert.equal(answer("head-2", "patch-id:two").status, 0, "an exact replay is a no-op");
+  assert.deepEqual(
+    saved().reviewEvidenceByPr[12].authorResponses.map((entry) => entry.headSha),
+    ["head-2", "head-3"],
+    "the current answer stays last",
+  );
 });
 
 for (const status of ["failed", "stopped", "completed"]) {

@@ -36,7 +36,7 @@ your session isn't fresh, say so and stop.
 4. Report a finding only when the diff causes it and you can show a concrete
    failure path from the source. Never report style, naming, preferences, or
    pre-existing problems. Don't repeat earlier findings the author fixed or
-   declined.
+   declined unless this delta reintroduces the defect.
 5. Run cheap, focused checks when they settle a question.
 6. Fill in the criteria table and report.
 

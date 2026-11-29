@@ -126,7 +126,9 @@ export function recordReviewResponse(state, pr, response) {
   const evidence = state.reviewEvidenceByPr?.[pr];
   if (!["APPROVE", "NEEDS REVISION"].includes(evidence?.reviewVerdict))
     fail("record the review result before the author's response to it");
-  if (!sameReview(evidence, response))
+  // Reviews migrated from beb146d have no identity; every review recorded since does.
+  const anonymous = !hasIdentity(evidence) && !hasIdentity(response);
+  if (!anonymous && !sameReview(evidence, response))
     fail("this response answers a different review; recover the current one");
   const request = state.reviewRequestsByPr?.[pr];
   const answered = {
@@ -142,10 +144,18 @@ export function recordReviewResponse(state, pr, response) {
     ) !== false;
   if (request?.status === "running" && sameDiff(request))
     fail("a review of this diff is running; record its result instead");
-  const earlier = (evidence.authorResponses ?? []).filter((entry) => !sameDiff(entry));
+  const saved = evidence.authorResponses ?? [];
+  const replay = saved.some(
+    (entry) =>
+      entry.headSha === answered.headSha &&
+      entry.reviewDiffFingerprint === answered.reviewDiffFingerprint &&
+      entry.change === response.change,
+  );
+  if (replay) return;
   // Answers are cumulative since the review, so a material change stays material.
-  if (response.change === "minor" && earlier.some((entry) => entry.change === "material"))
+  if (response.change === "minor" && saved.some((entry) => entry.change === "material"))
     fail("the code already changed materially since this review; answer material");
+  const earlier = saved.filter((entry) => !sameDiff(entry));
   state.reviewEvidenceByPr[pr] = {
     ...evidence,
     authorResponses: [...earlier, { ...answered, change: response.change }],

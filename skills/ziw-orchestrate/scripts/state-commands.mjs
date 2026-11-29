@@ -85,9 +85,8 @@ export function commandObservation(command, values, positionals, state) {
     ...(values.session ? { sessionId: values.session } : {}),
     ...(values.receipt ? { receiptId: values.receipt } : {}),
   };
-  if (!identity.sessionId && !identity.receiptId)
-    throw new Error(`${command} needs --session or --receipt`);
-  // A response names the saved review it answers, so a replay cannot answer a newer one.
+  // A response names the saved review it answers, so a replay cannot answer a newer
+  // one; the recorder decides whether that review has an identity to name.
   if (command === "review-response")
     return {
       reviewResponsesByPr: {
@@ -99,6 +98,8 @@ export function commandObservation(command, values, positionals, state) {
         },
       },
     };
+  if (!identity.sessionId && !identity.receiptId)
+    throw new Error(`${command} needs --session or --receipt`);
   if (command === "worker") {
     if (
       values["pr-url"] != null &&

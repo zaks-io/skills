@@ -175,7 +175,6 @@ export const definitions = {
       ...authorResponseProperties,
       ...fields("sessionId receiptId", { type: "string", pattern: "\\S" }),
     },
-    anyOf: [{ required: ["sessionId"] }, { required: ["receiptId"] }],
   },
   checks: {
     type: "object",

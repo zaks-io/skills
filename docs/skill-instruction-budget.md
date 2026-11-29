@@ -104,8 +104,8 @@ Measured against `c2ab0d3` with `wc -w`, including frontmatter and Markdown.
 
 | Instructions                       | Before | After |
 | ---------------------------------- | -----: | ----: |
-| Shared workflow contract           |    608 |   700 |
-| Code Review entrypoint             |    441 |   455 |
+| Shared workflow contract           |    608 |   699 |
+| Code Review entrypoint             |    441 |   461 |
 | Implement entrypoint               |    313 |   340 |
 | Orchestrate entrypoint             |    648 |   638 |
 | State recording and recovery guide |    495 |   553 |

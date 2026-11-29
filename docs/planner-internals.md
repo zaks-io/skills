@@ -129,8 +129,9 @@ fixed or declined them. When the diff moves past saved local evidence without
 an answer, `prDisposition` emits `record-review-response` instead of another
 review. `recordReviewResponse` appends the answer to the evidence's
 `authorResponses`, bound to the review's session or receipt so a replayed
-answer cannot land on a newer review. Once one answer is material, later ones
-must be too. `authorResponseForPr` honors the latest answer only while it
+answer cannot land on a newer review; only a review migrated without an
+identity takes an anonymous answer. An exact replay changes nothing, and once
+one answer is material, later ones must be too. `authorResponseForPr` honors the latest answer only while it
 covers the current diff. A minor answer makes `evidenceForPr` treat the review
 as clean for that diff, ahead of GitHub approvals, and `hostedReviewForPr`
 carries a hosted review that covered the reviewed diff or a minor-answered
