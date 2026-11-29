@@ -105,10 +105,10 @@ Measured against `c2ab0d3` with `wc -w`, including frontmatter and Markdown.
 | Instructions                       | Before | After |
 | ---------------------------------- | -----: | ----: |
 | Shared workflow contract           |    608 |   700 |
-| Code Review entrypoint             |    441 |   457 |
+| Code Review entrypoint             |    441 |   455 |
 | Implement entrypoint               |    313 |   340 |
 | Orchestrate entrypoint             |    648 |   638 |
-| State recording and recovery guide |    495 |   533 |
+| State recording and recovery guide |    495 |   553 |
 
 The review cadence now lives once in the contract's Review section. Code Review
 drops its author QA mode and the re-check of earlier findings; Orchestrate drops

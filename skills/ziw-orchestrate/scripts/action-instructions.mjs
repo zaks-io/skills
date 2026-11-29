@@ -6,7 +6,7 @@ export const actionInstructions = {
   "request-review":
     "Move the ticket to targetState. For a delta review, recover the previous report and paste its findings into the brief so the reviewer does not repeat them. Launch a fresh independent review and record its receipt. Record the matching report when it returns.",
   "route-fix":
-    "Move the ticket to targetState. Send the current findings to its implementation worker and record the new run receipt. When the action has a record and the worker declines every finding without pushing, run that record.",
+    "Move the ticket to targetState. If its implementation worker has not handled these findings, send them and record the new run receipt. When the action has a record and the worker has returned having fixed or declined every finding, run that record with --change from its report.",
   "record-review-response":
     "The PR changed after its review. Ask its implementation worker, or read its final report, whether its own code changed materially since reviewedHeadSha. Minor: fixed or declined findings, check fixes, base merges, mechanical conflict resolution. Material: new logic or a rewrite. Record the answer with the record command. If no worker made the change, ask a human. Do not review the diff yourself.",
   "route-review-fix":

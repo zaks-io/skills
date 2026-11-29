@@ -1268,20 +1268,29 @@ test("tick-plan routes current review findings to the worker instead of re-revie
   }
 });
 
-test("tick-plan asks the author instead of re-reviewing once it pushes past findings", () => {
-  const output = runCompactPlan(
-    reviewedPrInput(
-      {
-        reviewedHeadSha: "h0",
-        reviewedDiffFingerprint: "fp0",
-        reviewVerdict: "NEEDS REVISION",
-        blockingFindings: true,
-      },
-      { reviewDiffFingerprint: "fp0", status: "completed" },
-    ),
+test("findings the author pushed past go back to it once, then its answer settles them", () => {
+  const input = reviewedPrInput(
+    {
+      reviewedHeadSha: "h0",
+      reviewedDiffFingerprint: "fp0",
+      reviewVerdict: "NEEDS REVISION",
+      blockingFindings: true,
+    },
+    { reviewDiffFingerprint: "fp0", status: "completed" },
   );
-  const kinds = output.actions.map((action) => action.kind);
-  assert.deepEqual(kinds, ["record-review-response"]);
+  assert.deepEqual(runCompactPlan(input).actions, [
+    {
+      target: "pr:7",
+      kind: "route-fix",
+      owner: "orchestrator",
+      reason: "FIX_REQUIRED",
+      respondsToReview: true,
+      reviewDiffFingerprint: "fp1",
+    },
+  ]);
+  withResponse(input, "minor", "h1", "fp1");
+  const kinds = runCompactPlan(input).actions.map((action) => action.kind);
+  assert.deepEqual(kinds, ["arm-auto-merge"]);
 });
 
 test("tick-plan never arms auto-merge without configured merge authority", () => {
@@ -1526,10 +1535,15 @@ test("known scope drift on a reviewed draft routes a fix before mark-ready", () 
 });
 
 // Historical fixture state migrates first; author responses exist only in v3 state.
-const withResponse = (input, responseChange, responseHeadSha, responseDiffFingerprint) => {
-  input.state = migrateFixtureState(input.state, input.snapshot.repo);
+const withResponse = (input, change, headSha, reviewDiffFingerprint) => {
+  if (input.state.v !== 3) input.state = migrateFixtureState(input.state, input.snapshot.repo);
   for (const evidence of Object.values(input.state.reviewEvidenceByPr))
-    Object.assign(evidence, { responseHeadSha, responseDiffFingerprint, responseChange });
+    evidence.authorResponses = [
+      ...(evidence.authorResponses ?? []).filter(
+        (entry) => entry.reviewDiffFingerprint !== reviewDiffFingerprint,
+      ),
+      { headSha, reviewDiffFingerprint, change },
+    ];
   return input;
 };
 
@@ -1564,12 +1578,15 @@ test("after a ready PR changes materially, the required hosted reviewer covers t
   assert.equal(draft.deltaFrom, "locally-reviewed-head");
 });
 
-test("a stale local revision verdict does not block a hosted review of the new diff", () => {
+test("stale local findings go to the author before a hosted review of the new diff counts", () => {
   const input = hostedLifecycleInput({}, {}, priorLocalReview("NEEDS REVISION"));
   delete input.snapshot.prs[0].latestReviews.human;
-  const kinds = runCompactPlan(input).actions.map((action) => action.kind);
-  assert.equal(kinds.includes("route-human-merge"), true);
-  assert.equal(kinds.includes("route-fix"), false);
+  const kinds = () => runCompactPlan(input).actions.map((action) => action.kind);
+  assert.equal(kinds().includes("route-fix"), true);
+  assert.equal(kinds().includes("route-human-merge"), false);
+  withResponse(input, "material", "base-merged-head", "patch-id:current");
+  assert.equal(kinds().includes("route-human-merge"), true);
+  assert.equal(kinds().includes("route-fix"), false);
 });
 
 for (const [name, review, config] of [
@@ -1677,7 +1694,17 @@ for (const [change, kind] of [
   });
 }
 
-for (const reviewVerdict of ["Ready to Merge", "NEEDS REVISION"]) {
+for (const [reviewVerdict, asked] of [
+  [
+    "Ready to Merge",
+    {
+      kind: "record-review-response",
+      reason: "REVIEW_RESPONSE_REQUIRED",
+      reviewedHeadSha: "prior-reviewed-head",
+    },
+  ],
+  ["NEEDS REVISION", { kind: "route-fix", reason: "FIX_REQUIRED", respondsToReview: true }],
+]) {
   test(`changed diff asks the author, then reviews only a material delta after ${reviewVerdict}`, () => {
     const input = reviewLifecycleInput(
       { isDraft: true },
@@ -1703,10 +1730,8 @@ for (const reviewVerdict of ["Ready to Merge", "NEEDS REVISION"]) {
     );
     assert.deepEqual(runCompactPlan(input).actions[0], {
       target: "pr:7",
-      kind: "record-review-response",
       owner: "orchestrator",
-      reason: "REVIEW_RESPONSE_REQUIRED",
-      reviewedHeadSha: "prior-reviewed-head",
+      ...asked,
       reviewDiffFingerprint: "patch-id:current",
     });
 
@@ -1763,6 +1788,23 @@ test("declining every finding without a push closes a blocking review", () => {
   });
   const answered = withResponse(reviewedPrInput(evidence), "minor", "h1", "fp1");
   const kinds = runCompactPlan(answered).actions.map((action) => action.kind);
+  assert.deepEqual(kinds, ["arm-auto-merge"]);
+});
+
+test("a current GitHub approval plus the author's minor answer settles local findings", () => {
+  const input = reviewedPrInput({
+    reviewedHeadSha: "h0",
+    reviewedDiffFingerprint: "patch-id:fp0",
+    reviewVerdict: "NEEDS REVISION",
+    blockingFindings: true,
+  });
+  input.snapshot.prs[0].reviewDiffFingerprint = "patch-id:fp1";
+  input.snapshot.prs[0].latestReviews = {
+    human: humanApproval({ headSha: "h1", reviewDiffFingerprint: "patch-id:fp1" }),
+  };
+  assert.equal(runCompactPlan(input).actions[0].kind, "route-fix");
+  withResponse(input, "minor", "h1", "patch-id:fp1");
+  const kinds = runCompactPlan(input).actions.map((action) => action.kind);
   assert.deepEqual(kinds, ["arm-auto-merge"]);
 });
 

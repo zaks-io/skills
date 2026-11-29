@@ -256,6 +256,16 @@ export function enrichActions(plan, { snapshot, state, config, stateFile = confi
         const number = Number(action.target.slice(3));
         const pr = prs.find((candidate) => candidate.number === number);
         const headSha = required(pr?.headSha, `${action.target} headSha`);
+        const fingerprint = required(
+          action.reviewDiffFingerprint,
+          `${action.target} reviewDiffFingerprint`,
+        );
+        if (action.kind === "record-review-response")
+          required(action.reviewedHeadSha, `${action.target} saved review head`);
+        const review = state.reviewEvidenceByPr?.[number] ?? {};
+        const answered = review.sessionId
+          ? ["--session", review.sessionId]
+          : ["--receipt", required(review.receiptId, `${action.target} saved review session`)];
         return {
           ...action,
           prNumber: number,
@@ -265,13 +275,13 @@ export function enrichActions(plan, { snapshot, state, config, stateFile = confi
             [
               "--pr",
               String(number),
+              ...answered,
               "--head",
               headSha,
               "--fingerprint",
-              action.reviewDiffFingerprint ?? `head:${headSha}`,
+              fingerprint,
               "--change",
-              // Declining every finding without a push is never a material change.
-              action.kind === "route-fix" ? "minor" : "<minor|material>",
+              "<minor|material>",
             ],
             options,
           ),

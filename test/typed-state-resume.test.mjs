@@ -172,10 +172,11 @@ test("one review per change: the author's answer closes a blocking review", (t) 
     const plan = planTick({ snapshot: f.snapshot, state, config });
     return enrichActions(plan, { snapshot: f.snapshot, state, config, stateFile: f.state }).actions;
   };
-  const runRecord = (action, change) => {
+  const runRecord = (action, change, expectedStatus = 0) => {
     const argv = action.record.argv.map((value) => (value === "<minor|material>" ? change : value));
     const result = spawnSync(process.execPath, argv.slice(1), { encoding: "utf8" });
-    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.status, expectedStatus, result.stderr);
+    return result;
   };
   const result = ["review-result", "--pr", "42", "--session", "R1", "--count", "1"];
   f.snapshot.linear.issues[0].url = "https://linear.app/example/issue/EXA-1";
@@ -186,11 +187,12 @@ test("one review per change: the author's answer closes a blocking review", (t) 
   const fix = actions().find((action) => action.kind === "route-fix");
   assert.ok(fix.record.argv.includes("review-response"));
 
+  // The worker pushed its fixes; its findings go back to it once and its answer closes them.
   f.snapshot.prs = [pr("h2", "patch-id:fp2")];
   const kinds = actions().map((action) => action.kind);
   assert.ok(!kinds.includes("request-review"), JSON.stringify(kinds));
   runRecord(
-    actions().find((action) => action.kind === "record-review-response"),
+    actions().find((action) => action.kind === "route-fix"),
     "minor",
   );
   assert.deepEqual(
@@ -210,6 +212,13 @@ test("one review per change: the author's answer closes a blocking review", (t) 
   );
   const delta = actions().find((action) => action.kind === "request-review");
   assert.equal(delta.deltaFrom, "h1");
+
+  // A material change since the review stays material until that delta is reviewed.
+  f.snapshot.prs = [pr("h5", "patch-id:fp5")];
+  const again = actions().find((action) => action.kind === "record-review-response");
+  assert.match(runRecord(again, "minor", 1).stderr, /already changed materially/);
+  runRecord(again, "material");
+  assert.equal(actions().find((action) => action.kind === "request-review").deltaFrom, "h1");
 });
 
 test("init can restore default scope and cap without losing a worker", (t) => {

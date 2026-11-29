@@ -65,8 +65,8 @@ Findings:
 Verdict: APPROVE | NEEDS REVISION
 ```
 
-A `FAIL` row or any P0 or P1 finding means `NEEDS REVISION`. An
-`UNVERIFIABLE` row names what would verify it and doesn't block on its own.
+A `FAIL` or `UNVERIFIABLE` row or any P0 or P1 finding means
+`NEEDS REVISION`. An `UNVERIFIABLE` row names the evidence that would clear it.
 P2 findings never block. For a tiny change, a three-line report is enough:
 verdict, head, and findings or "No findings."
 

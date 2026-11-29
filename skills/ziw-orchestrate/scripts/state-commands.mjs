@@ -81,22 +81,24 @@ export function commandObservation(command, values, positionals, state) {
         },
       },
     };
-  if (command === "review-response")
-    return {
-      reviewResponsesByPr: {
-        [positive(values.pr, "--pr")]: {
-          headSha: required(values.head, "--head"),
-          reviewDiffFingerprint: required(values.fingerprint, "--fingerprint"),
-          change: required(values.change, "--change"),
-        },
-      },
-    };
   const identity = {
     ...(values.session ? { sessionId: values.session } : {}),
     ...(values.receipt ? { receiptId: values.receipt } : {}),
   };
   if (!identity.sessionId && !identity.receiptId)
     throw new Error(`${command} needs --session or --receipt`);
+  // A response names the saved review it answers, so a replay cannot answer a newer one.
+  if (command === "review-response")
+    return {
+      reviewResponsesByPr: {
+        [positive(values.pr, "--pr")]: {
+          ...identity,
+          headSha: required(values.head, "--head"),
+          reviewDiffFingerprint: required(values.fingerprint, "--fingerprint"),
+          change: required(values.change, "--change"),
+        },
+      },
+    };
   if (command === "worker") {
     if (
       values["pr-url"] != null &&
