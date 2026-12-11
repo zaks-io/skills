@@ -51,6 +51,7 @@ const schema = {
         "readyPromotionSourceStates",
         "intakeStates",
         "highRiskLabels",
+        "normalRiskLabels",
         "lowRiskLabels",
         "remoteWorkerPaths",
         "localWorkerPaths",

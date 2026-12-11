@@ -142,6 +142,13 @@ export function applyObservations(state, observation) {
           }
         : {}),
       ...evidence,
+      // Both skip spellings record one outcome.
+      ...(evidence.hostedReviewSkipped != null || evidence.skipped != null
+        ? {
+            hostedReviewSkipped: evidence.hostedReviewSkipped ?? evidence.skipped,
+            skipped: evidence.hostedReviewSkipped ?? evidence.skipped,
+          }
+        : {}),
     };
   }
   if ("scopeIssues" in observation) {

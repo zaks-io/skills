@@ -4,7 +4,7 @@ export const actionInstructions = {
   dispatch:
     "Move the ticket to targetState before launching the worker. Record the launch receipt immediately. Recover existing work before retrying a launch.",
   "request-review":
-    "Move the ticket to targetState. For a follow-up, recover and paste the previous report findings into the brief. Launch a fresh independent review and record its receipt. Record the matching report when it returns.",
+    "Move the ticket to targetState. For a follow-up, recover and paste the previous report findings into the brief. Launch a fresh independent review on a model family other than the author's and record its receipt. Record the matching report with both model families when it returns.",
   "route-fix":
     "Move the ticket to targetState. Send the current findings to its implementation worker and record the new run receipt.",
   "route-review-fix":
@@ -19,7 +19,7 @@ export const actionInstructions = {
     "Rerun CI once on this head. If checks still do not appear, report the missing evidence.",
   "mark-ready": "Mark this draft PR ready for review.",
   "request-hosted-review":
-    "Trigger the configured hosted reviewer once for this diff, then record requested. Report unavailable reviewers.",
+    "Trigger the configured hosted reviewer once for this PR, draft or not, then record requested. If it stays unavailable, run its configured CLI fallback on the same diff and record a clean result as hostedReviewComplete with that diff's fingerprint and head. Record skipped only when neither can run.",
   "resolve-hosted-review-mode":
     "Check whether the configured hosted reviewer runs automatically. Record autoReviewMode as enabled or disabled.",
   "apply-human-merge-pr-label": "Apply the action's label to this PR.",

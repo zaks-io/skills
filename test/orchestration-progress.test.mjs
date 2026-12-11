@@ -43,7 +43,7 @@ test("selected backlog work is prepared and accounted for; parked default work i
   const issue = ticket("EXA-1", {
     state: "Backlog",
     stateType: "backlog",
-    labels: ["kind-slice", "needs-info"],
+    labels: ["kind-slice", "risk-normal", "needs-info"],
     footprint: [],
   });
   const scoped = plan([issue], { state: { scopeIssues: [{ issueKey: "EXA-1" }] } });
@@ -52,7 +52,10 @@ test("selected backlog work is prepared and accounted for; parked default work i
   assert.equal(scoped.tickets[0].status, "actionable");
   assert.deepEqual(plan([issue]).actions, []);
   assert.deepEqual(plan([issue]).tickets, []);
-  assert.deepEqual(plan([{ ...issue, labels: ["kind-slice", "ready-for-agent"] }]).actions, []);
+  assert.deepEqual(
+    plan([{ ...issue, labels: ["kind-slice", "risk-normal", "ready-for-agent"] }]).actions,
+    [],
+  );
 });
 
 test("dependency blockers and cycles never report delivered", () => {
@@ -67,7 +70,11 @@ test("dependency blockers and cycles never report delivered", () => {
 });
 
 test("a finished ticket cannot hide missing or unfinished selected work", () => {
-  const done = ticket("EXA-1", { state: "Done", stateType: "completed", labels: ["kind-slice"] });
+  const done = ticket("EXA-1", {
+    state: "Done",
+    stateType: "completed",
+    labels: ["kind-slice", "risk-normal"],
+  });
   const scoped = { scopeIssues: [{ issueKey: "EXA-1" }, { issueKey: "EXA-2" }] };
   const missing = plan([done], { state: scoped });
   assert.notEqual(missing.wake.state, "delivered");
@@ -150,14 +157,16 @@ test("a saved candidate cannot dispatch a ticket the tracker reports dependency-
 });
 
 test("a saved route label cannot dispatch a ticket whose live route changed", () => {
-  const issue = ticket("EXA-1", { labels: ["kind-slice", "ready-for-agent", "route-b"] });
+  const issue = ticket("EXA-1", {
+    labels: ["kind-slice", "risk-normal", "ready-for-agent", "route-b"],
+  });
   const result = plan([issue], {
     linear: { candidateScope: { routeLabel: "route-a" } },
     state: {
       startableTickets: [
         {
           issueKey: "EXA-1",
-          labels: ["kind-slice", "ready-for-agent", "route-a"],
+          labels: ["kind-slice", "risk-normal", "ready-for-agent", "route-a"],
           footprint: issue.footprint,
         },
       ],
@@ -189,7 +198,7 @@ test("a finished saved candidate outside the route settles instead of blocking",
   const issue = ticket("EXA-1", {
     state: "Done",
     stateType: "completed",
-    labels: ["kind-slice"],
+    labels: ["kind-slice", "risk-normal"],
     missingSections: ["checks"],
   });
   const result = plan([issue], {
@@ -337,7 +346,10 @@ test("missing kind metadata goes to preparation while explicit containers go to 
 });
 
 test("preparation stops at its recorded owner until the ticket revision changes", () => {
-  const issue = ticket("EXA-1", { state: "Triage", labels: ["kind-slice", "needs-info"] });
+  const issue = ticket("EXA-1", {
+    state: "Triage",
+    labels: ["kind-slice", "risk-normal", "needs-info"],
+  });
   const state = {
     scopeIssues: [{ issueKey: "EXA-1" }],
     preparations: [
@@ -427,7 +439,12 @@ test("an external merge is verified and reconciled exactly once", () => {
   };
   const repair = plan([issue], { prs: [merged], state });
   assert.equal(repair.actions[0].verifyPostMerge, false);
-  const done = { ...issue, state: "Done", stateType: "completed", labels: ["kind-slice"] };
+  const done = {
+    ...issue,
+    state: "Done",
+    stateType: "completed",
+    labels: ["kind-slice", "risk-normal"],
+  };
   const finished = plan([done], { prs: [merged], state });
   assert.deepEqual(finished.actions, []);
   assert.equal(finished.wake.state, "delivered");
@@ -549,7 +566,7 @@ test("same-revision ready preparation with incomplete metadata stops at a named 
 test("preparation actions identify missing body sections and start blockers", () => {
   const issue = ticket("EXA-1", {
     missingSections: ["checks"],
-    labels: ["kind-slice", "needs-info"],
+    labels: ["kind-slice", "risk-normal", "needs-info"],
     footprint: [],
   });
   const result = plan([issue], { state: { scopeIssues: [{ issueKey: "EXA-1" }] } });
@@ -580,7 +597,11 @@ test("a successful merge record never overwrites a later ticket revision", () =>
   };
   for (const issue of [
     ticket("EXA-1"),
-    ticket("EXA-1", { state: "In Review", stateType: "started", labels: ["kind-slice"] }),
+    ticket("EXA-1", {
+      state: "In Review",
+      stateType: "started",
+      labels: ["kind-slice", "risk-normal"],
+    }),
   ]) {
     const result = plan([issue], { prs: [merged], state });
     assert.deepEqual(result.actions, []);
@@ -646,7 +667,7 @@ test("configured readiness label aliases keep merged tickets from reporting deli
     const issue = ticket("EXA-1", {
       state: "Done",
       stateType: "completed",
-      labels: ["kind-slice", "Custom-Ready"],
+      labels: ["kind-slice", "risk-normal", "Custom-Ready"],
     });
     const result = plan([issue], {
       prs: [merged],

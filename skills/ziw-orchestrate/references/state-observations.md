@@ -35,13 +35,16 @@ node "$S/planner-state.mjs" worker --repo example/app --state "$ZIW_STATE" \
 node "$S/planner-state.mjs" review-request --repo example/app --state "$ZIW_STATE" \
   --pr 42 --session R1 --receipt RT1 --head h1 --fingerprint patch-id:fp1
 node "$S/planner-state.mjs" review-result --repo example/app --state "$ZIW_STATE" \
-  --pr 42 --session R1 --receipt RT1 --verdict APPROVE --count 1
+  --pr 42 --session R1 --receipt RT1 --verdict APPROVE --count 1 \
+  --author-family openai --reviewer-family anthropic
 ```
 
 A failed or stopped review uses `review-request --status failed|stopped` with
 its saved identity. Results fill head and fingerprint from the matching request
 and complete it atomically. `--count 1` means one fresh independent review.
 `NEEDS REVISION` records blocking findings. Author QA cannot satisfy review.
+Name the author's and reviewer's model families; only a review from another
+family, or a human approval, counts as independent. A hosted reviewer never does.
 Replay preserves terminal results; superseded identities cannot finish newer work.
 
 ## Preparation and merges

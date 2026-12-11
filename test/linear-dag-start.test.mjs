@@ -79,17 +79,21 @@ function writeJson(input) {
 
 test("linearDagStart returns DAG starts and topological layers", () => {
   const output = linearDagStart([
-    { identifier: "LIN-1", labels: ["kind-slice", "ready-for-agent"], state: "Todo" },
+    {
+      identifier: "LIN-1",
+      labels: ["kind-slice", "risk-normal", "ready-for-agent"],
+      state: "Todo",
+    },
     {
       identifier: "LIN-2",
       blockedBy: ["LIN-1"],
-      labels: ["kind-slice", "ready-for-agent"],
+      labels: ["kind-slice", "risk-normal", "ready-for-agent"],
       state: "Todo",
     },
     {
       identifier: "LIN-3",
       blockedBy: ["LIN-2"],
-      labels: ["kind-slice", "ready-for-agent"],
+      labels: ["kind-slice", "risk-normal", "ready-for-agent"],
       state: "Todo",
     },
   ]);
@@ -106,13 +110,13 @@ test("linearDagStart separates scoped roots from out-of-scope blockers", () => {
     {
       identifier: "LIN-1",
       blockedBy: ["EXT-1"],
-      labels: ["kind-slice", "ready-for-agent"],
+      labels: ["kind-slice", "risk-normal", "ready-for-agent"],
       state: "Todo",
     },
     {
       identifier: "LIN-2",
       blockedBy: ["LIN-1"],
-      labels: ["kind-slice", "ready-for-agent"],
+      labels: ["kind-slice", "risk-normal", "ready-for-agent"],
       state: "Todo",
     },
   ]);
@@ -127,10 +131,18 @@ test("linearDagStart separates scoped roots from out-of-scope blockers", () => {
 test("linearDagStart keeps graph frontier separate from startable starts", () => {
   const output = linearDagStart(
     [
-      { identifier: "LIN-1", labels: ["kind-slice", "ready-for-agent"], state: "Todo" },
-      { identifier: "LIN-2", labels: ["kind-slice", "needs-info"], state: "Todo" },
+      {
+        identifier: "LIN-1",
+        labels: ["kind-slice", "risk-normal", "ready-for-agent"],
+        state: "Todo",
+      },
+      { identifier: "LIN-2", labels: ["kind-slice", "risk-normal", "needs-info"], state: "Todo" },
       { identifier: "LIN-3", labels: ["kind-epic", "ready-for-agent"], state: "Todo" },
-      { identifier: "LIN-4", labels: ["kind-slice", "ready-for-agent"], state: "Backlog" },
+      {
+        identifier: "LIN-4",
+        labels: ["kind-slice", "risk-normal", "ready-for-agent"],
+        state: "Backlog",
+      },
     ],
     { readinessLabels: ["ready-for-agent"] },
   );
@@ -153,7 +165,7 @@ test("linearDagStart respects configured ready states over defaults and broad st
   const output = linearDagStart(
     ["Ready", "Todo", "Needs refinement"].map((state, index) => ({
       identifier: `LIN-${index + 1}`,
-      labels: ["kind-slice", "ready-for-agent"],
+      labels: ["kind-slice", "risk-normal", "ready-for-agent"],
       state,
       stateType: "unstarted",
     })),
@@ -166,8 +178,16 @@ test("linearDagStart respects configured ready states over defaults and broad st
 test("linearDagStart ignores non-agent readiness labels from broad config", () => {
   const output = linearDagStart(
     [
-      { identifier: "LIN-1", labels: ["kind-slice", "ready-for-human"], state: "Todo" },
-      { identifier: "LIN-2", labels: ["kind-slice", "ready-for-agent"], state: "Todo" },
+      {
+        identifier: "LIN-1",
+        labels: ["kind-slice", "risk-normal", "ready-for-human"],
+        state: "Todo",
+      },
+      {
+        identifier: "LIN-2",
+        labels: ["kind-slice", "risk-normal", "ready-for-agent"],
+        state: "Todo",
+      },
     ],
     { readinessLabels: ["needs-info", "ready-for-agent", "ready-for-human"] },
   );
@@ -187,24 +207,24 @@ test("linearDagStart ignores human assignees but excludes worker claims and open
     {
       identifier: "LIN-1",
       assignee: "Isaac",
-      labels: ["kind-slice", "ready-for-agent"],
+      labels: ["kind-slice", "risk-normal", "ready-for-agent"],
       stateType: "unstarted",
     },
     {
       identifier: "LIN-2",
       workerSession: "cursor-session",
-      labels: ["kind-slice", "ready-for-agent"],
+      labels: ["kind-slice", "risk-normal", "ready-for-agent"],
       stateType: "unstarted",
     },
     {
       identifier: "LIN-3",
-      labels: ["kind-slice", "ready-for-agent"],
+      labels: ["kind-slice", "risk-normal", "ready-for-agent"],
       prOpen: true,
       stateType: "unstarted",
     },
     {
       identifier: "LIN-4",
-      labels: ["kind-slice", "ready-for-agent"],
+      labels: ["kind-slice", "risk-normal", "ready-for-agent"],
       stateType: "unstarted",
     },
   ]);
@@ -216,11 +236,15 @@ test("linearDagStart ignores human assignees but excludes worker claims and open
 test("linearDagStart blocks missing required estimates", () => {
   const output = linearDagStart(
     [
-      { identifier: "LIN-1", labels: ["kind-slice", "ready-for-agent"], state: "Todo" },
+      {
+        identifier: "LIN-1",
+        labels: ["kind-slice", "risk-normal", "ready-for-agent"],
+        state: "Todo",
+      },
       {
         identifier: "LIN-2",
         estimate: 0,
-        labels: ["kind-slice", "ready-for-agent"],
+        labels: ["kind-slice", "risk-normal", "ready-for-agent"],
         state: "Todo",
       },
       {
@@ -284,11 +308,15 @@ test("linear-dag-start CLI accepts tick-snapshot envelopes", () => {
   const input = writeJson({
     linear: {
       issues: [
-        { identifier: "LIN-1", labels: ["kind-slice", "ready-for-agent"], stateType: "unstarted" },
+        {
+          identifier: "LIN-1",
+          labels: ["kind-slice", "risk-normal", "ready-for-agent"],
+          stateType: "unstarted",
+        },
         {
           identifier: "LIN-2",
           blockedBy: ["LIN-1"],
-          labels: ["kind-slice", "ready-for-agent"],
+          labels: ["kind-slice", "risk-normal", "ready-for-agent"],
           stateType: "unstarted",
         },
       ],
@@ -353,7 +381,7 @@ test("CLI reports an empty DAG as a successfully drained scope", () => {
 });
 
 test("linearDagStart keeps raw duplicate blockers blocking until canonicalized", () => {
-  const ready = { labels: ["kind-slice", "ready-for-agent"], state: "Todo" };
+  const ready = { labels: ["kind-slice", "risk-normal", "ready-for-agent"], state: "Todo" };
   const output = linearDagStart([
     { identifier: "LIN-1", blockedBy: [{ id: "LIN-2", stateType: "duplicate" }], ...ready },
     { identifier: "LIN-3", blockedBy: [{ id: "LIN-4", stateType: "canceled" }], ...ready },
@@ -364,7 +392,7 @@ test("linearDagStart keeps raw duplicate blockers blocking until canonicalized",
 });
 
 test("live PR collections block starts despite absent, false, or closed scalar PR evidence", () => {
-  const ready = { labels: ["kind-slice", "ready-for-agent"], state: "Todo" };
+  const ready = { labels: ["kind-slice", "risk-normal", "ready-for-agent"], state: "Todo" };
   const output = linearDagStart([
     { identifier: "LIN-1", pullRequests: [{ state: "OPEN" }], ...ready },
     {
@@ -407,7 +435,7 @@ test("an explicitly false active-claim alias does not hide an assigned live work
   const output = linearDagStart([
     {
       identifier: "LIN-1",
-      labels: ["kind-slice", "ready-for-agent"],
+      labels: ["kind-slice", "risk-normal", "ready-for-agent"],
       state: "Todo",
       activeClaim: false,
       workerSession: "worker-1",
@@ -430,7 +458,7 @@ test("normalized scope distinguishes unrestricted and empty candidate sets", () 
   const issues = ["LIN-1", "LIN-2"].map((issueRef) => ({
     issueRef,
     state: "Todo",
-    labels: ["kind-slice", "ready-for-agent"],
+    labels: ["kind-slice", "risk-normal", "ready-for-agent"],
   }));
   const build = () => normalizedLinearDagStart(issues);
   assert.deepEqual(restrictLinearDag(build(), linearDispatchScope()).starts, ["LIN-1", "LIN-2"]);
@@ -476,7 +504,11 @@ for (const delivery of [
       snapshot: {
         linear: {
           issues: [
-            { identifier: "LIN-1", state: "Todo", labels: ["kind-slice", "ready-for-agent"] },
+            {
+              identifier: "LIN-1",
+              state: "Todo",
+              labels: ["kind-slice", "risk-normal", "ready-for-agent"],
+            },
           ],
           ...(delivery.activeIssues ? { activeIssues: delivery.activeIssues } : {}),
         },

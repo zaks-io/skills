@@ -102,9 +102,9 @@ process.stdout.write(JSON.stringify({ data: { repository } }));
         v: 3,
         repo: "zaks-io/skills",
         startableTickets: [
-          { issueKey: "SKI-100", footprint: ["src/shared.js"] },
-          { issueKey: "SKI-101", footprint: ["src/previous.js"] },
-          { issueKey: "SKI-102", footprint: ["src/separate.js"] },
+          { issueKey: "SKI-100", labels: ["risk-normal"], footprint: ["src/shared.js"] },
+          { issueKey: "SKI-101", labels: ["risk-normal"], footprint: ["src/previous.js"] },
+          { issueKey: "SKI-102", labels: ["risk-normal"], footprint: ["src/separate.js"] },
         ],
       },
     }),
@@ -164,7 +164,7 @@ const issue = (identifier, id, route = "zaks-io/skills") => ({
   updatedAt: "2026-12-11T10:00:00.000Z",
   url: "https://linear.app/offline/issue/" + identifier,
   state: { name: "Todo", type: "unstarted" },
-  labels: { nodes: ["kind-slice", "ready-for-agent", route].map(name => ({ name })) },
+  labels: { nodes: ["kind-slice", "risk-normal", "ready-for-agent", route].map(name => ({ name })) },
   description: "## Outcome\\nFix issue\\n## In scope\\nFix\\n## Out of scope\\nOther changes\\n## Acceptance criteria\\nWorks\\n## Checks\\npnpm test\\n## Dependencies\\nNone\\n## File footprint\\n\\n- src/candidate/" + identifier + ".ts",
   inverseRelations: { pageInfo: { hasNextPage: false }, nodes: [] }
 });

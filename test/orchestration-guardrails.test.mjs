@@ -29,6 +29,7 @@ function plan({ linear = { issues: [] }, prs = [], state = {}, config = {} } = {
 const reviewedPr = {
   number: 2,
   state: "open",
+  labels: ["risk-low"],
   headSha: "new-head",
   reviewDiffFingerprint: "same-diff",
   changedFiles: 1,
@@ -88,7 +89,7 @@ test("an explicit completed clean review remains reusable after a rebase", () =>
 const readyIssue = (identifier, extra = {}) => ({
   identifier,
   state: "Todo",
-  labels: ["kind-slice", "ready-for-agent", "example/repo"],
+  labels: ["kind-slice", "risk-normal", "ready-for-agent", "example/repo"],
   footprint: [`src/${identifier}.ts`],
   ...extra,
 });
@@ -105,7 +106,9 @@ test("an existing PR blocks its ticket independently of file collisions", () => 
       },
     ],
     linear: { issues: [readyIssue("TEST-1")] },
-    state: { startableTickets: [{ id: "TEST-1", footprint: ["src/new.ts"] }] },
+    state: {
+      startableTickets: [{ id: "TEST-1", labels: ["risk-normal"], footprint: ["src/new.ts"] }],
+    },
   });
   assert.deepEqual(output.decisions.dispatch.selected, []);
   assert.equal(output.decisions.linearDag.nodes[0].openPr, true);
@@ -150,7 +153,7 @@ test("two workers at the same base commit consume two slots", () => {
         headSha: "same-base",
         state: "running",
       })),
-      startableTickets: [{ id: "TEST-3", footprint: ["src/new.ts"] }],
+      startableTickets: [{ id: "TEST-3", labels: ["risk-normal"], footprint: ["src/new.ts"] }],
     },
   });
   assert.deepEqual(output.capacity, { used: 2, headroom: 0, cap: 2 });
@@ -167,7 +170,7 @@ test("default local routes obey the hard budget stop and preserve the configured
     },
     state: {
       localBudgetUsagePercent: 99,
-      startableTickets: [{ id: "TEST-1", footprint: ["src/demo.ts"] }],
+      startableTickets: [{ id: "TEST-1", labels: ["risk-normal"], footprint: ["src/demo.ts"] }],
     },
   };
   const stopped = plan(base);
@@ -185,7 +188,7 @@ test("default remote routes remain eligible above the local budget stop", () => 
     },
     state: {
       localBudgetUsagePercent: 99,
-      startableTickets: [{ id: "TEST-1", footprint: ["src/demo.ts"] }],
+      startableTickets: [{ id: "TEST-1", labels: ["risk-normal"], footprint: ["src/demo.ts"] }],
     },
   });
   assert.equal(output.actions.find(({ kind }) => kind === "dispatch").owner, "remote-cursor");
@@ -199,7 +202,11 @@ test("default local routes obey per-tick limits even without ticket routing meta
       localStartsBelowSoftLimit: 1,
     },
     state: {
-      startableTickets: [1, 2].map((id) => ({ id: `TEST-${id}`, footprint: [`src/${id}.ts`] })),
+      startableTickets: [1, 2].map((id) => ({
+        id: `TEST-${id}`,
+        labels: ["risk-normal"],
+        footprint: [`src/${id}.ts`],
+      })),
     },
   });
   assert.equal(output.decisions.dispatch.selected.length, 1);
@@ -212,7 +219,7 @@ test("default local routes obey per-tick limits even without ticket routing meta
 test("configured budget limits hold a route whose worker kind is unknown", () => {
   for (const defaultWorkerPath of [undefined, "unknown-worker"]) {
     const output = dispatchSelectionDecision(
-      { startableTickets: [{ id: "TEST-1", footprint: ["src/demo.ts"] }] },
+      { startableTickets: [{ id: "TEST-1", labels: ["risk-normal"], footprint: ["src/demo.ts"] }] },
       { defaultWorkerPath, localStartsBelowSoftLimit: 1 },
     );
     assert.deepEqual(output.selected, []);
@@ -222,7 +229,7 @@ test("configured budget limits hold a route whose worker kind is unknown", () =>
 test("numeric changed-file counts are never interpreted as collision paths", () => {
   const output = dispatchSelectionDecision({
     pullRequests: [{ id: "pr-1", state: "open", changedFiles: 1 }],
-    startableTickets: [{ id: "TEST-1", footprint: ["1"] }],
+    startableTickets: [{ id: "TEST-1", labels: ["risk-normal"], footprint: ["1"] }],
   });
   assert.equal(output.selected.length, 1);
 });
@@ -235,7 +242,9 @@ test("explicit ticket sets cannot bypass repository or requested delivery scope"
       issues: [
         readyIssue("TEST-1"),
         readyIssue("TEST-2"),
-        readyIssue("TEST-3", { labels: ["kind-slice", "ready-for-agent", "example/other"] }),
+        readyIssue("TEST-3", {
+          labels: ["kind-slice", "risk-normal", "ready-for-agent", "example/other"],
+        }),
       ],
     },
     state: {
@@ -287,7 +296,9 @@ test("out-of-repository started blockers do not reserve this repository's files"
 test("unknown default routes remain compatible when no worker limits are configured", () => {
   const output = plan({
     config: { defaultWorkerPath: "local Codex worktree/session" },
-    state: { startableTickets: [{ id: "TEST-1", footprint: ["src/new.ts"] }] },
+    state: {
+      startableTickets: [{ id: "TEST-1", labels: ["risk-normal"], footprint: ["src/new.ts"] }],
+    },
   });
   assert.equal(
     output.actions.find(({ kind }) => kind === "dispatch").owner,
@@ -589,7 +600,9 @@ for (const source of ["worker", "pr"]) {
     };
     const output = plan({
       state: {
-        startableTickets: [{ id: trackerUuid, footprint: ["src/entries.ts"] }],
+        startableTickets: [
+          { id: trackerUuid, labels: ["risk-normal"], footprint: ["src/entries.ts"] },
+        ],
         ...(source === "worker" ? { dispatches: [receipt] } : { scopeIssueIds: [trackerUuid] }),
       },
       prs:

@@ -42,7 +42,8 @@ intake and ready states; include `Backlog` only when requested. Orchestrate's
    criteria, or paths.
 
 3. Give each prepared ticket one outcome:
-   - `ready`: its body and labels are complete. Move it to the ready state with
+   - `ready`: its body and labels are complete, including one risk label set by
+     effect. Move it to the ready state with
      `ready-for-agent`, even when blocked.
    - `needs-slicing`: it genuinely needs multiple PRs and has a spec marked
      `Status: Ready for slicing`. Route to To Issues with the split reason and

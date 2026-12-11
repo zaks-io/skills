@@ -70,7 +70,7 @@
           "identifier": "TEST-1",
           "state": "Todo",
           "stateType": "unstarted",
-          "labels": ["kind-slice", "ready-for-agent"],
+          "labels": ["kind-slice", "risk-normal", "ready-for-agent"],
           "footprint": ["apps/mcp/src/handler.ts"]
         }
       ]
