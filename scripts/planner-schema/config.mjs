@@ -94,6 +94,7 @@ const schema = {
         "linearTeam",
         "linearRouteLabel",
         "stateFile",
+        "bodiesDir",
         "branchPrefix",
       ],
       string,

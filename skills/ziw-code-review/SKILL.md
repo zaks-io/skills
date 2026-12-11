@@ -32,7 +32,8 @@ the earlier findings.
 1. Fetch, then record the head SHA, base, and merge base. Review against the
    merge base. For a follow-up, compare `git diff <base>...<deltaFrom>` with
    `git diff <base>...<head>`, and confirm each earlier finding is fixed.
-2. Read the ticket's acceptance criteria and the docs it cites.
+2. Read the ticket's acceptance criteria (from any supplied body file first) and
+   the docs it cites.
 3. Read the diff and the code around it. Look for bugs, missing criteria, and
    work outside the ticket's scope. For anything beyond a small, low-risk
    change, use the [review checklist](references/review-checklist.md).

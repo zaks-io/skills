@@ -7,22 +7,34 @@ import { readJson, validatePlannerConfig } from "./planner-input.mjs";
 import { readPlannerState } from "./state-file.mjs";
 import { validateInput } from "./planner-input-validator.mjs";
 
-import { hasLinearCredential, linearGraphqlRequest } from "./linear-graphql.mjs";
+import {
+  hasLinearCredential,
+  linearGraphqlRequest,
+  resolveLinearEndpoint,
+} from "./linear-graphql.mjs";
+import { linearCachePath } from "./linear-cache.mjs";
 import { loadLinearSnapshot } from "./linear-snapshot.mjs";
 import { localWorktrees } from "./worktree-snapshot.mjs";
 import { isLiveWorker } from "./worker-lifecycle.mjs";
 import { retiredPr, savedPrNumber } from "./pr-history.mjs";
 
 const usage =
-  "Usage: node tick-snapshot.mjs [--config planner.json] [--repo owner/name] [--linear-team KEY] [--linear-route-label LABEL] [--state file] [--hosted-review-bot login] [--limit N] [--no-local-worktrees] [--pretty] [--help]";
+  "Usage: node tick-snapshot.mjs [--config planner.json] [--repo owner/name] [--linear-team KEY] [--linear-route-label LABEL] [--state file] [--hosted-review-bot login] [--limit N] [--bodies-dir dir] [--linear-cache file] [--linear-cache-ttl seconds] [--no-linear-cache] [--no-local-worktrees] [--pretty] [--help]";
 const fail = (message) => {
   throw new Error(message);
 };
 const options = Object.fromEntries([
-  ...["config", "repo", "limit", "linear-team", "linear-route-label", "state"].map((name) => [
-    name,
-    { type: "string" },
-  ]),
+  ...[
+    "config",
+    "repo",
+    "limit",
+    "linear-team",
+    "linear-route-label",
+    "state",
+    "bodies-dir",
+    "linear-cache",
+    "linear-cache-ttl",
+  ].map((name) => [name, { type: "string" }]),
   ...[
     "linear-state",
     "linear-states",
@@ -30,7 +42,7 @@ const options = Object.fromEntries([
     "linear-issue-uuid",
     "hosted-review-bot",
   ].map((name) => [name, { type: "string", multiple: true }]),
-  ...["pretty", "no-local-worktrees"].map((name) => [name, { type: "boolean" }]),
+  ...["pretty", "no-local-worktrees", "no-linear-cache"].map((name) => [name, { type: "boolean" }]),
 ]);
 export function stateIssueReferences(state = {}) {
   const references = [];
@@ -477,12 +489,20 @@ query($owner: String!, $name: String!, $limit: Int!, $after: String) {
     skipped: "no --linear-team or Linear credential; use tracker tooling",
   };
   if (linearTeam && hasLinearCredential()) {
+    const endpoint = resolveLinearEndpoint();
+    const cacheFile = options.noLinearCache
+      ? null
+      : (options.linearCache ?? linearCachePath({ endpoint, selector: linearTeam }));
     try {
       linear = await loadLinearSnapshot({
         request: linearGraphqlRequest,
         selector: linearTeam,
         states: linearStates,
         routeLabel: linearRouteLabel,
+        cacheFile,
+        endpoint,
+        ...(options.linearCacheTtlMs != null ? { fullRefreshTtlMs: options.linearCacheTtlMs } : {}),
+        ...(options.bodiesDir ? { bodiesDir: options.bodiesDir } : {}),
         issueRefs: [
           ...receiptReferences.issueRefs,
           ...prs.flatMap((pr) => pr.linkedIssues),
@@ -555,11 +575,24 @@ export function snapshotOptions(values) {
   validatePlannerConfig(config);
   const repo = values.repo ?? config.repo;
   const stateFile = values.state ?? config.stateFile;
+  const bodiesDirOption = values["bodies-dir"] ?? config.bodiesDir;
+  let linearCacheTtlMs;
+  if (values["linear-cache-ttl"] != null) {
+    const seconds = Number(values["linear-cache-ttl"]);
+    if (!Number.isInteger(seconds) || seconds < 1) {
+      fail("--linear-cache-ttl must be a positive integer (seconds)");
+    }
+    linearCacheTtlMs = seconds * 1000;
+  }
   return {
     repo,
     linearTeam: values["linear-team"] ?? config.linearTeam,
     linearRouteLabel: values["linear-route-label"] ?? config.linearRouteLabel,
     hostedReviewBots: values["hosted-review-bot"] ?? config.hostedReviewBots,
+    bodiesDir: bodiesDirOption ? path.resolve(root, bodiesDirOption) : undefined,
+    linearCache: values["linear-cache"] ? path.resolve(root, values["linear-cache"]) : undefined,
+    noLinearCache: Boolean(values["no-linear-cache"]),
+    linearCacheTtlMs,
     state: stateFile
       ? (() => {
           try {

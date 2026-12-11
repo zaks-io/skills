@@ -15,7 +15,8 @@ One ticket, the repo config, and the branch or worktree you were given.
 
 ## Steps
 
-1. Read the ticket, `AGENTS.md`, the config, and the docs the ticket cites.
+1. Read the ticket (use any supplied sidecar body file before fetching from the
+   tracker), `AGENTS.md`, the config, and the docs the ticket cites.
    If Orchestrate started you, the ticket is already claimed. If you were
    invoked directly, check that the ticket is ready and has no open blockers,
    then move it to `In Progress`.

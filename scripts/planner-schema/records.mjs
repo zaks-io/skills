@@ -116,7 +116,7 @@ const workerProperties = {
 const canonicalIssueProperties = {
   ...retiredIdentityFields,
   ...footprintFields,
-  ...fields("title url workflowState stateType draftState source", nullableText),
+  ...fields("title url workflowState stateType draftState source bodyFile", nullableText),
   state: { anyOf: [nullableText, { type: "object", properties: fields("name type", text) }] },
   labels,
   ...fields("kind kindLabel kindName", text),

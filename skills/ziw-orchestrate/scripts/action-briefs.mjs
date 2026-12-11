@@ -80,12 +80,16 @@ export function enrichActions(plan, { snapshot, state, config, stateFile = confi
         const issue = issueFor(action.target.slice("ticket:".length));
         const key = required(issue?.issueKey ?? issue?.issueUuid, `${action.target} issue`);
         const gaps = [...array(action.missingSections), ...array(action.startableBlockers)];
+        const bodyNote = issue.bodyFile
+          ? ` Ticket body: ${issue.bodyFile} (read from disk instead of calling tracker get_issue).`
+          : "";
         return {
           ...action,
           skill: "ziw-triage",
           issueKey: issue.issueKey,
           ticketUrl: issue.url,
-          brief: `Use ziw-triage on ${issue.url ?? key}. Scope is this ticket only. Planner gaps: ${gaps.join("; ") || "incomplete preparation evidence"}. Report outcome, reason and confirmed updatedAt.`,
+          ...(issue.bodyFile ? { bodyFile: issue.bodyFile } : {}),
+          brief: `Use ziw-triage on ${issue.url ?? key}. Scope is this ticket only.${bodyNote} Planner gaps: ${gaps.join("; ") || "incomplete preparation evidence"}. Report outcome, reason and confirmed updatedAt.`,
           record: record(
             "preparation",
             [
@@ -218,11 +222,15 @@ export function enrichActions(plan, { snapshot, state, config, stateFile = confi
         const footprint = [...new Set(array(action.footprint))];
         if (footprint.length === 0)
           throw new Error(`${action.target} has no footprint to record the worker with`);
-        const brief = `Use ziw-implement on ${ticketUrl}. Branch ${branch}.\nScope: ${title}. Out of scope: ${outOfScope.join(", ") || "none"}. Report the PR URL and head when done.`;
+        const bodyNote = issue.bodyFile
+          ? `\nTicket body: ${issue.bodyFile} (read from disk instead of calling tracker get_issue).`
+          : "";
+        const brief = `Use ziw-implement on ${ticketUrl}. Branch ${branch}.${bodyNote}\nScope: ${title}. Out of scope: ${outOfScope.join(", ") || "none"}. Report the PR URL and head when done.`;
         return {
           ...action,
           issueKey: key,
           ticketUrl,
+          ...(issue.bodyFile ? { bodyFile: issue.bodyFile } : {}),
           title,
           footprint,
           outOfScope,
@@ -274,7 +282,9 @@ export function enrichActions(plan, { snapshot, state, config, stateFile = confi
           (action.deltaFrom
             ? ` Review only changes since ${action.deltaFrom}. Paste the previous report's findings from ${previous.previousReviewSessionId ?? previous.previousReviewReceiptId ?? "the previous review report"} and confirm they are fixed.`
             : "") +
-          (ticket ? ` Criteria: ${required(ticket.url, "linked ticket URL")}.` : "");
+          (ticket
+            ? ` Criteria: ${required(ticket.url, "linked ticket URL")}${ticket.bodyFile ? ` (body: ${ticket.bodyFile})` : ""}.`
+            : "");
         return {
           ...action,
           prNumber: number,
@@ -283,6 +293,7 @@ export function enrichActions(plan, { snapshot, state, config, stateFile = confi
           headSha,
           reviewDiffFingerprint: fingerprint,
           ...(ticket ? { ticketUrl: ticket.url } : {}),
+          ...(ticket?.bodyFile ? { bodyFile: ticket.bodyFile } : {}),
           ...previous,
           brief,
           record: record(

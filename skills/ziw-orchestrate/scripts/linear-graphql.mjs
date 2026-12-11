@@ -6,6 +6,8 @@
 //   node linear-graphql.mjs setup [--store <path>] [--service <name>] [--account <prefix>]
 //   node linear-graphql.mjs query --query-file query.graphql [--variables-file vars.json]
 //   node linear-graphql.mjs query < request.json
+//   node linear-graphql.mjs issue <ID...> [--comments]
+//   node linear-graphql.mjs issues [--team <KEY>] [--state <name>] [--label <name>] [--project <name>] [--include-terminal] [--with-description] [--limit <N>]
 
 import { execFileSync } from "node:child_process";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
@@ -23,6 +25,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import readline from "node:readline/promises";
 import { isMain, parseCli, runCli } from "./cli.mjs";
+import { fetchAdHocIssues, fetchIssuesList } from "./linear-batch.mjs";
 
 export const LINEAR_GRAPHQL_ENDPOINT = "https://api.linear.app/graphql";
 export const DEFAULT_KEYCHAIN_SERVICE = "zaks-io-skills.linear";
@@ -39,6 +42,8 @@ const usage = `Usage:
   node linear-graphql.mjs setup [--store <path>] [--service <name>] [--account <prefix>]
   node linear-graphql.mjs query [--query <graphql>] [--query-file <path>] [--variables <json>] [--variables-file <path>]
   node linear-graphql.mjs query < {"query":"query { viewer { id } }","variables":{}}
+  node linear-graphql.mjs issue <ID...> [--comments]
+  node linear-graphql.mjs issues [--team <KEY>] [--state <name>] [--label <name>] [--project <name>] [--include-terminal] [--with-description] [--limit <N>]
 `;
 
 const fail = (message) => {
@@ -274,10 +279,14 @@ export function readStoredLinearApiKey(options = {}) {
   return decryptLinearApiKeyBlob(blob, key);
 }
 
-export async function linearGraphqlRequest(options = {}) {
+export function resolveLinearEndpoint(options = {}) {
   const env = options.env ?? process.env;
+  return options.endpoint ?? (env.LINEAR_API_URL || LINEAR_GRAPHQL_ENDPOINT);
+}
+
+export async function linearGraphqlRequest(options = {}) {
   const apiKey = options.apiKey ?? readStoredLinearApiKey(options);
-  const endpoint = options.endpoint ?? (env.LINEAR_API_URL || LINEAR_GRAPHQL_ENDPOINT);
+  const endpoint = resolveLinearEndpoint(options);
   const response = await (options.fetchImpl ?? fetch)(endpoint, {
     method: "POST",
     headers: {
@@ -355,6 +364,37 @@ async function query(values) {
   process.stdout.write(`${JSON.stringify(body, null, 2)}\n`);
 }
 
+function makeBoundRequest(values) {
+  return (input) =>
+    linearGraphqlRequest({
+      ...input,
+      storePath: values.store ?? DEFAULT_STORE_PATH,
+      service: values.service ?? DEFAULT_KEYCHAIN_SERVICE,
+      account: values.account ?? DEFAULT_KEYCHAIN_ACCOUNT,
+    });
+}
+
+async function issueCommand(values, ids) {
+  const result = await fetchAdHocIssues(makeBoundRequest(values), ids, {
+    includeComments: Boolean(values.comments),
+  });
+  process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+}
+
+async function issuesCommand(values) {
+  const limit = values.limit == null ? 50 : Number(values.limit);
+  const result = await fetchIssuesList(makeBoundRequest(values), {
+    team: values.team,
+    states: values.state ?? [],
+    labels: values.label ?? [],
+    project: values.project,
+    includeTerminal: Boolean(values["include-terminal"]),
+    withDescription: Boolean(values["with-description"]),
+    limit,
+  });
+  process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+}
+
 async function main() {
   const cliArgs = process.argv.slice(2);
   const parsed = parseCli(cliArgs, {
@@ -362,9 +402,25 @@ async function main() {
     allowPositionals: true,
     options: {
       ...Object.fromEntries(
-        ["store", "service", "account", "query-file", "variables", "variables-file"].map((name) => [
+        [
+          "store",
+          "service",
+          "account",
+          "query-file",
+          "variables",
+          "variables-file",
+          "team",
+          "project",
+          "limit",
+        ].map((name) => [name, { type: "string" }]),
+      ),
+      ...Object.fromEntries(
+        ["state", "label"].map((name) => [name, { type: "string", multiple: true }]),
+      ),
+      ...Object.fromEntries(
+        ["comments", "include-terminal", "with-description"].map((name) => [
           name,
-          { type: "string" },
+          { type: "boolean" },
         ]),
       ),
       query: { type: "string", short: "q" },
@@ -378,6 +434,14 @@ async function main() {
   }
   if (command === "query") {
     await query(parsed.values);
+    return;
+  }
+  if (command === "issue") {
+    await issueCommand(parsed.values, parsed.positionals.slice(1));
+    return;
+  }
+  if (command === "issues") {
+    await issuesCommand(parsed.values);
     return;
   }
   fail(`unknown command: ${command}\n${usage}`);

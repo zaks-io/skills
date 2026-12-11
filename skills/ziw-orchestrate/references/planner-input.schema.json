@@ -26,6 +26,7 @@
       "type": "object",
       "properties": {
         "skipped": { "type": ["string", "null"] },
+        "bodiesDir": { "type": ["string", "null"] },
         "issues": { "type": "array", "items": { "$ref": "#/definitions/issue" } },
         "activeIssues": { "type": "array", "items": { "$ref": "#/definitions/issue" } },
         "issueMetadata": { "type": "array", "items": { "$ref": "#/definitions/issue" } },
@@ -312,6 +313,7 @@
         "stateType": { "type": ["string", "null"] },
         "draftState": { "type": ["string", "null"] },
         "source": { "type": ["string", "null"] },
+        "bodyFile": { "type": ["string", "null"] },
         "state": {
           "anyOf": [
             { "type": ["string", "null"] },
@@ -1302,6 +1304,7 @@
         "linearTeam": { "type": "string" },
         "linearRouteLabel": { "type": "string" },
         "stateFile": { "type": "string" },
+        "bodiesDir": { "type": "string" },
         "branchPrefix": { "type": "string" },
         "deliveryMode": { "type": "string", "enum": ["production", "velocity"] },
         "autoMergeRiskTiers": {
@@ -1576,6 +1579,7 @@
           "type": "object",
           "properties": {
             "skipped": { "type": ["string", "null"] },
+            "bodiesDir": { "type": ["string", "null"] },
             "issues": { "type": "array", "items": { "$ref": "#/definitions/issue" } },
             "activeIssues": { "type": "array", "items": { "$ref": "#/definitions/issue" } },
             "issueMetadata": { "type": "array", "items": { "$ref": "#/definitions/issue" } },

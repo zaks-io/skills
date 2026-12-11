@@ -14,7 +14,8 @@ recording command. Terms and authority follow the
 ## Inputs
 
 Read repo config and `docs/agents/workflow/planner.json`. Resolve a named filter
-or project to ticket keys through the tracker.
+or project to ticket keys through `linear-graphql.mjs issues` when
+`LINEAR_API_URL` is set, or the tracker.
 
 ## Start or resume
 
@@ -44,14 +45,16 @@ siblings. Worker limits can only lower configured capacity.
    node "$S/tick.mjs" --config docs/agents/workflow/planner.json
    ```
 
-   `--worker-cap N` saves a lower cap for subsequent ticks. If the tracker was
+   `--worker-cap N` saves a lower cap for subsequent ticks. Collection reuses a
+   local incremental Linear cache (use `--no-linear-cache` only to force a full
+   refresh) and writes sidecar ticket bodies for action briefs. If the tracker was
    skipped, record a fresh scoped listing as `linearIssues` using the recording
    guide, then tick again. Relative config and state paths resolve from the
    current Git top-level. If a script fails, stop and report its error. A retired
    state format requires the printed migration command once.
 
 3. Execute each `actions` entry's `instruction`. Use its supplied skill, brief,
-   ticket, PR, and target state; start implementation workers first.
+   body file, ticket, PR, and target state; start implementation workers first.
    `prepare-ticket` invokes Triage on that ticket only and has no branch.
    Recollect after preparation before dispatching it.
 4. Save each confirmed launch or result immediately with the action's `record`

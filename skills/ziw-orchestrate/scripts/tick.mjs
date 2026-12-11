@@ -9,13 +9,17 @@ import { planTick } from "./tick-plan.mjs";
 import { enrichActions } from "./action-briefs.mjs";
 
 const usage =
-  "Usage: node tick.mjs [--config docs/agents/workflow/planner.json] [--worker-cap N] [--pretty] [--debug] [--help]";
+  "Usage: node tick.mjs [--config docs/agents/workflow/planner.json] [--worker-cap N] [--bodies-dir dir] [--no-bodies] [--linear-cache file] [--no-linear-cache] [--pretty] [--debug] [--help]";
 export async function main(args) {
   const parsed = parseCli(args, {
     usage,
     options: {
       config: { type: "string" },
       "worker-cap": { type: "string" },
+      "bodies-dir": { type: "string" },
+      "no-bodies": { type: "boolean" },
+      "linear-cache": { type: "string" },
+      "no-linear-cache": { type: "boolean" },
       pretty: { type: "boolean" },
       debug: { type: "boolean" },
     },
@@ -47,11 +51,23 @@ export async function main(args) {
       repo: config.repo,
       observation: { workerLimit: config.workerConcurrencyCap },
     });
+  const bodiesDir = values["no-bodies"]
+    ? undefined
+    : values["bodies-dir"]
+      ? path.resolve(root, values["bodies-dir"])
+      : config.bodiesDir
+        ? path.resolve(root, config.bodiesDir)
+        : path.dirname(stateFile) === root
+          ? path.join(root, ".ziw", "bodies")
+          : path.join(path.dirname(stateFile), "bodies");
   const snapshot = await collectSnapshot({
     repo: config.repo,
     linearTeam: config.linearTeam,
     linearRouteLabel: config.linearRouteLabel,
     hostedReviewBots: config.hostedReviewBots,
+    bodiesDir,
+    linearCache: values["linear-cache"] ? path.resolve(root, values["linear-cache"]) : undefined,
+    noLinearCache: Boolean(values["no-linear-cache"]),
     state,
   });
   const plan = enrichActions(

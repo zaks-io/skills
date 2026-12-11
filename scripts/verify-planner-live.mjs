@@ -22,7 +22,7 @@ try {
   );
   const actual = JSON.parse(run("tick.mjs", ["--config", configFile]));
   const enrichment = new Set(
-    "issueKey ticketUrl title footprint outOfScope branch brief record prNumber prUrl base headSha previousReviewSessionId previousReviewReceiptId instruction skill".split(
+    "issueKey ticketUrl bodyFile title footprint outOfScope branch brief record prNumber prUrl base headSha previousReviewSessionId previousReviewReceiptId instruction skill".split(
       " ",
     ),
   );
