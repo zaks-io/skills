@@ -35,7 +35,7 @@
           "issueKey": "EXA-1",
           "title": "Implement EXA-1",
           "url": "https://linear.app/example/issue/EXA-1/implement",
-          "labels": ["kind-slice", "risk-normal", "ready-for-agent"],
+          "labels": ["kind-slice", "ready-for-agent"],
           "state": "Todo",
           "stateType": "unstarted",
           "footprint": ["src/EXA-1.mjs"]
@@ -44,7 +44,7 @@
           "issueKey": "EXA-2",
           "title": "Implement EXA-2",
           "url": "https://linear.app/example/issue/EXA-2/implement",
-          "labels": ["kind-slice", "risk-normal", "ready-for-agent"],
+          "labels": ["kind-slice", "ready-for-agent"],
           "state": "Todo",
           "stateType": "unstarted",
           "footprint": ["src/EXA-2.mjs"]
@@ -53,7 +53,7 @@
           "issueKey": "EXA-3",
           "title": "Implement EXA-3",
           "url": "https://linear.app/example/issue/EXA-3/implement",
-          "labels": ["kind-slice", "risk-normal", "ready-for-agent"],
+          "labels": ["kind-slice", "ready-for-agent"],
           "state": "Todo",
           "stateType": "unstarted",
           "footprint": ["src/EXA-3.mjs"]

@@ -43,6 +43,12 @@ for (const name of fs
       fs.readFileSync(path.join("test/fixtures/planner-parity", name), "utf8"),
     );
     assert.equal(input.baseline, "beb146d2c69ad501e21d281a3dd99aba7a5a59b1");
+    // beb146d predates required risk labels; Triage would add one to each slice.
+    for (const issue of [
+      ...(input.snapshot.linear?.issues ?? []),
+      ...(input.state.linearIssues ?? []),
+    ])
+      if (issue.labels?.includes("kind-slice")) issue.labels.push("risk-normal");
     const { migrate } = fixture(t, input.state);
     const state = migrate().state;
     // Corrections to the captured baseline, named so the fixtures stay unchanged:
