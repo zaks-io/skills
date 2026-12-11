@@ -230,7 +230,7 @@ query($filter: IssueFilter!, $after: String) {
       state { type }
       relations(first: 50) {
         pageInfo { hasNextPage }
-        nodes { type relatedIssue { id identifier state { type } } }
+        nodes { type relatedIssue { id identifier team { id } state { type } } }
       }
     }
   }
@@ -321,7 +321,13 @@ export async function resolveClosedBlockers(
         if (issue.identifier) {
           const upper = issue.identifier.toUpperCase();
           lookups.set(upper, issue);
-          if (cachedRelations && teamId && issue.team?.id === teamId) {
+          const duplicateRelations = (issue.relations?.nodes ?? []).filter(
+            (relation) => relation.type === "duplicate",
+          );
+          const allTargetsSameTeam = duplicateRelations.every(
+            (relation) => relation.relatedIssue?.team?.id === teamId,
+          );
+          if (cachedRelations && teamId && issue.team?.id === teamId && allTargetsSameTeam) {
             cachedRelations[upper] = issue;
           }
         }
@@ -527,6 +533,7 @@ export async function loadLinearSnapshot({
   issueRefPaths = [],
   cacheFile = null,
   endpoint = "",
+  credentialScope = "",
   forceRefresh = false,
   fullRefreshTtlMs = DEFAULT_FULL_REFRESH_TTL_MS,
   bodiesDir = null,
@@ -535,7 +542,9 @@ export async function loadLinearSnapshot({
   const parsedRefs = parseIssueRefs(issueRefs, issueRefPaths);
   const syncStartedMs = now();
   const existingCache =
-    cacheFile && !forceRefresh ? readLinearCache(cacheFile, { endpoint, selector }) : null;
+    cacheFile && !forceRefresh
+      ? readLinearCache(cacheFile, { endpoint, selector, credentialScope })
+      : null;
   const teamResolvedMs = existingCache
     ? Date.parse(existingCache.teamResolvedAt ?? existingCache.fullSyncAt ?? "")
     : Number.NaN;
@@ -572,12 +581,9 @@ export async function loadLinearSnapshot({
     }
     cacheState = mergeDeltaIssues(existingCache, deltaNodes);
     cacheState.team = team;
+    cacheState.credentialScope = credentialScope;
     cacheState.teamResolvedAt = teamResolvedAt;
-    cacheState.lastSyncAt = computeNextSyncCursor(
-      deltaNodes,
-      syncStartedMs,
-      existingCache.lastSyncAt,
-    );
+    cacheState.lastSyncAt = computeNextSyncCursor(syncStartedMs, existingCache.lastSyncAt);
   } else {
     const fetchedOpen = await paginateTeamIssues(request, LINEAR_ISSUES_QUERY, {
       teamId: team.id,
@@ -585,11 +591,12 @@ export async function loadLinearSnapshot({
     cacheState = {
       v: LINEAR_CACHE_VERSION,
       endpoint,
+      credentialScope,
       selector,
       team,
       teamResolvedAt,
       fullSyncAt: new Date(syncStartedMs).toISOString(),
-      lastSyncAt: computeNextSyncCursor(fetchedOpen, syncStartedMs),
+      lastSyncAt: computeNextSyncCursor(syncStartedMs),
       openIssues: indexRawIssues(fetchedOpen),
       terminalIssues: {},
       blockerRelations: {},
@@ -598,36 +605,42 @@ export async function loadLinearSnapshot({
 
   const stateSet = new Set(states);
   const refreshedExternalBlockers = new Set();
+  const teamKeyPrefix = team.key ? `${String(team.key).toUpperCase()}-` : null;
   const openIssueKeys = new Set();
   const openIssueUuids = new Set();
-  const rebuildOpenIndexes = () => {
-    openIssueKeys.clear();
-    openIssueUuids.clear();
-    for (const raw of Object.values(cacheState.openIssues)) {
-      if (raw.identifier) openIssueKeys.add(raw.identifier.toUpperCase());
-      if (raw.id) openIssueUuids.add(String(raw.id).toLowerCase());
-    }
-  };
-  rebuildOpenIndexes();
+  const terminalIssueKeys = new Set();
+  const terminalIssueUuids = new Set();
+  for (const raw of Object.values(cacheState.openIssues)) {
+    if (raw.identifier) openIssueKeys.add(raw.identifier.toUpperCase());
+    if (raw.id) openIssueUuids.add(String(raw.id).toLowerCase());
+  }
+  for (const raw of Object.values(cacheState.terminalIssues)) {
+    if (raw.identifier) terminalIssueKeys.add(raw.identifier.toUpperCase());
+    if (raw.id) terminalIssueUuids.add(String(raw.id).toLowerCase());
+  }
 
-  // Cross-team open blockers are outside this team's delta stream, so refresh
-  // their state in one batched query when cached issues reference them.
-  const refreshCrossTeamOpenBlockers = async (targets) => {
+  // Cross-team blockers (whether open or terminal) are outside this team's
+  // delta stream, so refresh their current state in one batched query when
+  // cached issues reference them.
+  const refreshCrossTeamBlockers = async (targets) => {
     if (!canUseDelta || targets.length === 0) return;
     const toRefresh = [];
     for (const raw of targets) {
       for (const rel of raw.inverseRelations?.nodes ?? []) {
-        if (rel.type !== "blocks" || TERMINAL_STATE_TYPES.includes(rel.issue?.state?.type)) {
-          continue;
-        }
-        const keyUpper = rel.issue?.identifier?.toUpperCase();
-        const uuidLower = rel.issue?.id?.toLowerCase();
-        if (
-          (keyUpper && (openIssueKeys.has(keyUpper) || deltaUpdatedIds.has(keyUpper))) ||
-          (uuidLower && (openIssueUuids.has(uuidLower) || deltaUpdatedIds.has(uuidLower)))
-        ) {
-          continue;
-        }
+        if (rel.type !== "blocks" || !rel.issue) continue;
+        const keyUpper = rel.issue.identifier?.toUpperCase();
+        const uuidLower = rel.issue.id?.toLowerCase();
+        const isSameTeam =
+          (keyUpper &&
+            (openIssueKeys.has(keyUpper) ||
+              terminalIssueKeys.has(keyUpper) ||
+              deltaUpdatedIds.has(keyUpper) ||
+              (teamKeyPrefix && keyUpper.startsWith(teamKeyPrefix)))) ||
+          (uuidLower &&
+            (openIssueUuids.has(uuidLower) ||
+              terminalIssueUuids.has(uuidLower) ||
+              deltaUpdatedIds.has(uuidLower)));
+        if (isSameTeam) continue;
         const dedupeKey = uuidLower ?? keyUpper;
         if (!dedupeKey || refreshedExternalBlockers.has(dedupeKey)) continue;
         refreshedExternalBlockers.add(dedupeKey);
@@ -651,7 +664,7 @@ export async function loadLinearSnapshot({
         parsedRefs.some(({ reference }) => rawMatchesRef(raw, reference)),
     );
 
-  await refreshCrossTeamOpenBlockers(selectPrimaryRelevant());
+  await refreshCrossTeamBlockers(selectPrimaryRelevant());
   const primaryRelevant = selectPrimaryRelevant();
   const sharedBlockerLookups = new Map();
   const closedBlockers = await resolveClosedBlockers(request, primaryRelevant, {
@@ -683,7 +696,7 @@ export async function loadLinearSnapshot({
 
   const directBlockerRaws = collectDirectBlockerRaws(primaryRelevant);
   if (directBlockerRaws.length > 0) {
-    await refreshCrossTeamOpenBlockers(directBlockerRaws);
+    await refreshCrossTeamBlockers(directBlockerRaws);
     const refreshedDirectRaws = collectDirectBlockerRaws(primaryRelevant);
     const moreClosed = await resolveClosedBlockers(request, refreshedDirectRaws, {
       cachedRelations: cacheState.blockerRelations,
@@ -742,8 +755,16 @@ export async function loadLinearSnapshot({
       );
     });
     if (extraRaws.length > 0) {
-      await refreshCrossTeamOpenBlockers(extraRaws);
-      const extraClosed = await resolveClosedBlockers(request, extraRaws, {
+      await refreshCrossTeamBlockers(extraRaws);
+      const refreshedExtraRaws = getRawIssues().filter((raw) => {
+        const key = issueCacheKey(raw);
+        if (key && resolvedRawKeys.has(key)) return false;
+        return (
+          (raw.identifier && referencedBlockerIds.has(raw.identifier.toUpperCase())) ||
+          (raw.id && referencedBlockerIds.has(String(raw.id).toLowerCase()))
+        );
+      });
+      const extraClosed = await resolveClosedBlockers(request, refreshedExtraRaws, {
         cachedRelations: cacheState.blockerRelations,
         teamId: team.id,
         lookups: sharedBlockerLookups,

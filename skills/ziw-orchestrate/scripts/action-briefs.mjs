@@ -81,7 +81,7 @@ export function enrichActions(plan, { snapshot, state, config, stateFile = confi
         const key = required(issue?.issueKey ?? issue?.issueUuid, `${action.target} issue`);
         const gaps = [...array(action.missingSections), ...array(action.startableBlockers)];
         const bodyNote = issue.bodyFile
-          ? ` Ticket body: ${issue.bodyFile} (read from disk instead of calling tracker get_issue).`
+          ? ` Ticket body: ${issue.bodyFile} (read from disk if accessible instead of calling tracker get_issue; otherwise fetch once via linear-graphql.mjs or tracker tools).`
           : "";
         return {
           ...action,
@@ -223,7 +223,7 @@ export function enrichActions(plan, { snapshot, state, config, stateFile = confi
         if (footprint.length === 0)
           throw new Error(`${action.target} has no footprint to record the worker with`);
         const bodyNote = issue.bodyFile
-          ? `\nTicket body: ${issue.bodyFile} (read from disk instead of calling tracker get_issue).`
+          ? `\nTicket body: ${issue.bodyFile} (read from disk if accessible instead of calling tracker get_issue; otherwise fetch once via linear-graphql.mjs or tracker tools).`
           : "";
         const brief = `Use ziw-implement on ${ticketUrl}. Branch ${branch}.${bodyNote}\nScope: ${title}. Out of scope: ${outOfScope.join(", ") || "none"}. Report the PR URL and head when done.`;
         return {
@@ -283,7 +283,7 @@ export function enrichActions(plan, { snapshot, state, config, stateFile = confi
             ? ` Review only changes since ${action.deltaFrom}. Paste the previous report's findings from ${previous.previousReviewSessionId ?? previous.previousReviewReceiptId ?? "the previous review report"} and confirm they are fixed.`
             : "") +
           (ticket
-            ? ` Criteria: ${required(ticket.url, "linked ticket URL")}${ticket.bodyFile ? ` (body: ${ticket.bodyFile})` : ""}.`
+            ? ` Criteria: ${required(ticket.url, "linked ticket URL")}${ticket.bodyFile ? ` (body: ${ticket.bodyFile}, if accessible on disk)` : ""}.`
             : "");
         return {
           ...action,

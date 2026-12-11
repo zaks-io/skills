@@ -9,6 +9,7 @@ import { validateInput } from "./planner-input-validator.mjs";
 
 import {
   hasLinearCredential,
+  linearCredentialScope,
   linearGraphqlRequest,
   resolveLinearEndpoint,
 } from "./linear-graphql.mjs";
@@ -490,9 +491,11 @@ query($owner: String!, $name: String!, $limit: Int!, $after: String) {
   };
   if (linearTeam && hasLinearCredential()) {
     const endpoint = resolveLinearEndpoint();
+    const credentialScope = linearCredentialScope();
     const cacheFile = options.noLinearCache
       ? null
-      : (options.linearCache ?? linearCachePath({ endpoint, selector: linearTeam }));
+      : (options.linearCache ??
+        linearCachePath({ endpoint, selector: linearTeam, credentialScope }));
     try {
       linear = await loadLinearSnapshot({
         request: linearGraphqlRequest,
@@ -501,6 +504,7 @@ query($owner: String!, $name: String!, $limit: Int!, $after: String) {
         routeLabel: linearRouteLabel,
         cacheFile,
         endpoint,
+        credentialScope,
         ...(options.linearCacheTtlMs != null ? { fullRefreshTtlMs: options.linearCacheTtlMs } : {}),
         ...(options.bodiesDir ? { bodiesDir: options.bodiesDir } : {}),
         issueRefs: [

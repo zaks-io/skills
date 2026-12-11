@@ -24,6 +24,7 @@ intake and ready states; include `Backlog` only when requested. Orchestrate's
    bodies:
 
    ```sh
+   mkdir -p .ziw
    node <skill-dir>/../ziw-orchestrate/scripts/tick-snapshot.mjs \
      --config docs/agents/workflow/planner.json \
      --linear-states <scope states> \

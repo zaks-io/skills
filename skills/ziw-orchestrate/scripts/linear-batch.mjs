@@ -254,6 +254,8 @@ export async function fetchIssuesList(
     includeTerminal = false,
     withDescription = false,
     limit = 50,
+    after = null,
+    all = false,
   } = {},
 ) {
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
@@ -262,8 +264,8 @@ export async function fetchIssuesList(
   const filter = buildIssuesListFilter({ team, states, labels, project, includeTerminal });
   const descriptionField = withDescription ? " description" : "";
   const query = `
-query($filter: IssueFilter!, $limit: Int!) {
-  issues(first: $limit, filter: $filter) {
+query($filter: IssueFilter!, $limit: Int!, $after: String) {
+  issues(first: $limit, after: $after, filter: $filter) {
     pageInfo { hasNextPage endCursor }
     nodes {
       id identifier title${descriptionField} url priority estimate updatedAt
@@ -275,14 +277,27 @@ query($filter: IssueFilter!, $limit: Int!) {
     }
   }
 }`;
-  const body = await request({ query, variables: { filter, limit } });
-  const page = body?.data?.issues;
-  if (!page || !Array.isArray(page.nodes)) {
-    throw new Error("Linear issues query returned no issues connection");
-  }
+  const issues = [];
+  let cursor = after ?? null;
+  let hasNextPage = false;
+  let endCursor = null;
+  do {
+    const body = await request({ query, variables: { filter, limit, after: cursor } });
+    const page = body?.data?.issues;
+    if (!page || !Array.isArray(page.nodes)) {
+      throw new Error("Linear issues query returned no issues connection");
+    }
+    issues.push(...page.nodes);
+    hasNextPage = Boolean(page.pageInfo?.hasNextPage);
+    endCursor = page.pageInfo?.endCursor ?? null;
+    if (all && hasNextPage && !endCursor) {
+      throw new Error("Linear issues query reported another page without an end cursor");
+    }
+    cursor = all && hasNextPage ? endCursor : null;
+  } while (cursor);
   return {
-    issues: page.nodes,
-    hasNextPage: Boolean(page.pageInfo?.hasNextPage),
-    endCursor: page.pageInfo?.endCursor ?? null,
+    issues,
+    hasNextPage: all ? false : hasNextPage,
+    endCursor: all ? null : endCursor,
   };
 }

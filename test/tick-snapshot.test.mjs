@@ -1069,4 +1069,80 @@ test("tick-snapshot uses incremental disk cache across runs and supports --bodie
   assert.equal(thirdCalls.filter((call) => call.type === "teams").length, 1);
   assert.equal(thirdCalls.filter((call) => call.type === "issues").length, 1);
   assert.equal(thirdCalls.filter((call) => call.type === "delta").length, 0);
+
+  // Run 4: changing LINEAR_API_KEY on the same endpoint and team isolates the cache.
+  const callsBeforeSwitch = readFileSync(fixture.linearLog, "utf8").trim().split("\n").length;
+  const switched = spawnSync(
+    process.execPath,
+    [
+      "--import",
+      fixture.preload,
+      script,
+      "--repo",
+      "zaks-io/skills",
+      "--linear-team",
+      "SKI",
+      "--linear-state",
+      "Todo",
+      "--no-local-worktrees",
+      "--state",
+      stateFile,
+    ],
+    {
+      cwd: root,
+      encoding: "utf8",
+      env: { ...fixture.env, LINEAR_API_KEY: "other-workspace-credential" },
+    },
+  );
+  assert.equal(switched.status, 0, switched.stderr);
+  const switchedCalls = readFileSync(fixture.linearLog, "utf8")
+    .trim()
+    .split("\n")
+    .map(JSON.parse)
+    .slice(callsBeforeSwitch);
+  assert.equal(switchedCalls.filter((call) => call.type === "teams").length, 1);
+  assert.equal(switchedCalls.filter((call) => call.type === "issues").length, 1);
+  assert.equal(switchedCalls.filter((call) => call.type === "delta").length, 0);
+});
+
+test("tick.mjs falls back to TMPDIR for default bodies when repo only ignores the state file", (t) => {
+  const fixture = offlineCollector(t);
+  const repoDir = path.join(fixture.dir, "repo");
+  const ziwDir = path.join(repoDir, ".ziw");
+  const stateFile = path.join(ziwDir, "state.json");
+  const configFile = path.join(repoDir, "planner.json");
+  execFileSync("git", ["init", "-q", repoDir], { encoding: "utf8" });
+  writeFileSync(path.join(repoDir, ".gitignore"), ".ziw/state.json\n", "utf8");
+  execFileSync("mkdir", ["-p", ziwDir]);
+  writeFileSync(stateFile, JSON.stringify({ v: 3, repo: "zaks-io/skills" }));
+  writeFileSync(
+    configFile,
+    JSON.stringify({
+      repo: "zaks-io/skills",
+      linearTeam: "SKI",
+      linearRouteLabel: "zaks-io/skills",
+      stateFile: ".ziw/state.json",
+      branchPrefix: "codex/",
+    }),
+  );
+
+  const tick = path.join(root, "skills/ziw-orchestrate/scripts/tick.mjs");
+  const result = spawnSync(
+    process.execPath,
+    ["--import", fixture.preload, tick, "--config", "planner.json"],
+    { cwd: repoDir, encoding: "utf8", env: fixture.env },
+  );
+  assert.equal(result.status, 0, result.stderr);
+  const plan = JSON.parse(result.stdout);
+  const dispatch = plan.actions.find((action) => action.kind === "dispatch");
+  assert.ok(dispatch?.bodyFile, "dispatch still receives a sidecar body file");
+  assert.equal(
+    existsSync(path.join(ziwDir, "bodies")),
+    false,
+    "unignored .ziw/bodies directory is not created inside the repo",
+  );
+  assert.ok(
+    dispatch.bodyFile.startsWith(fixture.dir),
+    "default bodies fall back to TMPDIR when .ziw/bodies is not git-ignored",
+  );
 });

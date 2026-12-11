@@ -23,12 +23,14 @@ const MAX_CACHED_TERMINAL_ISSUES = 200;
 const isPlainObject = (value) =>
   Boolean(value) && typeof value === "object" && !Array.isArray(value);
 
-export function linearCachePath({ endpoint, selector, cacheDir = tmpdir() }) {
+export function linearCachePath({ endpoint, selector, credentialScope = "", cacheDir = tmpdir() }) {
   const uid = typeof process.getuid === "function" ? String(process.getuid()) : "default";
   const hash = createHash("sha256")
     .update(uid)
     .update("\0")
     .update(String(endpoint ?? ""))
+    .update("\0")
+    .update(String(credentialScope ?? ""))
     .update("\0")
     .update(String(selector ?? ""))
     .digest("hex")
@@ -36,7 +38,7 @@ export function linearCachePath({ endpoint, selector, cacheDir = tmpdir() }) {
   return path.join(cacheDir, `ziw-linear-cache-${hash}.json`);
 }
 
-export function readLinearCache(cacheFile, { endpoint, selector }) {
+export function readLinearCache(cacheFile, { endpoint, selector, credentialScope = "" }) {
   if (!cacheFile) return null;
   let stat;
   try {
@@ -58,6 +60,7 @@ export function readLinearCache(cacheFile, { endpoint, selector }) {
     parsed.v !== LINEAR_CACHE_VERSION ||
     parsed.endpoint !== endpoint ||
     parsed.selector !== selector ||
+    (parsed.credentialScope ?? "") !== credentialScope ||
     !isPlainObject(parsed.team) ||
     typeof parsed.team.id !== "string" ||
     !parsed.team.id
@@ -117,15 +120,14 @@ export function issueCacheKey(rawIssue) {
   return null;
 }
 
-export function computeNextSyncCursor(nodes, syncStartedMs, previousCursor = null) {
-  let maxMs = syncStartedMs - SYNC_SKEW_MS;
+// Never advance the delta cursor past syncStartedMs - SYNC_SKEW_MS, because a
+// later page can observe a write newer than an update that happened on an
+// already-read page during pagination.
+export function computeNextSyncCursor(syncStartedMs, previousCursor = null) {
+  let cursorMs = syncStartedMs - SYNC_SKEW_MS;
   const previousMs = previousCursor ? Date.parse(previousCursor) : Number.NaN;
-  if (Number.isFinite(previousMs) && previousMs > maxMs) maxMs = previousMs;
-  for (const node of nodes ?? []) {
-    const updatedMs = node?.updatedAt ? Date.parse(node.updatedAt) : Number.NaN;
-    if (Number.isFinite(updatedMs) && updatedMs > maxMs) maxMs = updatedMs;
-  }
-  return new Date(maxMs).toISOString();
+  if (Number.isFinite(previousMs) && previousMs > cursorMs) cursorMs = previousMs;
+  return new Date(cursorMs).toISOString();
 }
 
 function deleteMatchingEntries(recordMap, node) {
@@ -210,11 +212,21 @@ export function mergeDeltaIssues(cache, deltaNodes) {
   const openIssues = { ...(cache.openIssues ?? {}) };
   const terminalIssues = { ...(cache.terminalIssues ?? {}) };
   const blockerRelations = { ...(cache.blockerRelations ?? {}) };
+  const deltaKeys = new Set();
+  const deltaUuids = new Set();
 
   for (const node of deltaNodes ?? []) {
     if (!node || typeof node !== "object") continue;
-    if (node.identifier) delete blockerRelations[String(node.identifier).toUpperCase()];
-    if (node.id) delete blockerRelations[String(node.id).toLowerCase()];
+    if (node.identifier) {
+      const upper = String(node.identifier).toUpperCase();
+      deltaKeys.add(upper);
+      delete blockerRelations[upper];
+    }
+    if (node.id) {
+      const lower = String(node.id).toLowerCase();
+      deltaUuids.add(lower);
+      delete blockerRelations[lower];
+    }
 
     const key = issueCacheKey(node);
     if (!key) continue;
@@ -225,6 +237,18 @@ export function mergeDeltaIssues(cache, deltaNodes) {
       if (!node.trashed) terminalIssues[key] = node;
     } else {
       openIssues[key] = node;
+    }
+  }
+
+  // Invalidate any cached duplicate chain whose canonical/related issue updated.
+  if (deltaKeys.size > 0 || deltaUuids.size > 0) {
+    for (const [entryKey, cachedIssue] of Object.entries(blockerRelations)) {
+      const referencesUpdated = (cachedIssue?.relations?.nodes ?? []).some((rel) => {
+        const relKey = rel?.relatedIssue?.identifier?.toUpperCase();
+        const relUuid = rel?.relatedIssue?.id?.toLowerCase();
+        return (relKey && deltaKeys.has(relKey)) || (relUuid && deltaUuids.has(relUuid));
+      });
+      if (referencesUpdated) delete blockerRelations[entryKey];
     }
   }
 

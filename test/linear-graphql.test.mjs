@@ -188,13 +188,16 @@ globalThis.fetch = async (url, init) => {
   const payload = JSON.parse(init.body);
   appendFileSync(${JSON.stringify(requestLog)}, JSON.stringify({ url, ...payload }) + "\\n");
   if (payload.variables?.limit != null) {
+    const secondPage = payload.variables.after === "cursor-1";
     return {
       ok: true,
       json: async () => ({
         data: {
           issues: {
-            pageInfo: { hasNextPage: false, endCursor: null },
-            nodes: [{ id: "u1", identifier: "SKI-12", title: "Listed" }],
+            pageInfo: { hasNextPage: !secondPage, endCursor: secondPage ? null : "cursor-1" },
+            nodes: [
+              { id: secondPage ? "u2" : "u1", identifier: secondPage ? "SKI-13" : "SKI-12", title: "Listed" },
+            ],
           },
         },
       }),
@@ -259,12 +262,39 @@ globalThis.fetch = async (url, init) => {
   assert.equal(listRes.status, 0, listRes.stderr);
   const listOut = JSON.parse(listRes.stdout);
   assert.equal(listOut.issues[0].identifier, "SKI-12");
+  assert.equal(listOut.hasNextPage, true);
+  assert.equal(listOut.endCursor, "cursor-1");
+
+  const page2Res = spawnSync(
+    process.execPath,
+    ["--import", preload, script, "issues", "--team", "SKI", "--after", "cursor-1"],
+    { encoding: "utf8", env },
+  );
+  assert.equal(page2Res.status, 0, page2Res.stderr);
+  assert.deepEqual(
+    JSON.parse(page2Res.stdout).issues.map((item) => item.identifier),
+    ["SKI-13"],
+  );
+
+  const allRes = spawnSync(
+    process.execPath,
+    ["--import", preload, script, "issues", "--team", "SKI", "--all"],
+    { encoding: "utf8", env },
+  );
+  assert.equal(allRes.status, 0, allRes.stderr);
+  const allOut = JSON.parse(allRes.stdout);
+  assert.deepEqual(
+    allOut.issues.map((item) => item.identifier),
+    ["SKI-12", "SKI-13"],
+  );
+  assert.equal(allOut.hasNextPage, false);
 
   const logged = readFileSync(requestLog, "utf8").trim().split("\n").map(JSON.parse);
-  assert.equal(logged.length, 2, "one batched request for issue, one request for issues");
+  assert.equal(logged.length, 5, "1 batched issue + 1 page1 + 1 --after page2 + 2 --all pages");
   assert.match(logged[0].query, /comments\(first: 50\)/);
   assert.deepEqual(logged[1].variables.limit, 25);
   assert.deepEqual(logged[1].variables.filter.and[1], {
     state: { name: { in: ["Todo", "Triage"] } },
   });
+  assert.equal(logged[2].variables.after, "cursor-1");
 });

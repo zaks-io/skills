@@ -1413,9 +1413,10 @@ test("incremental disk cache reuses team and open issues, merges delta updates, 
     "both same-team delta completion and cross-team refresh unblock SPL-1 immediately",
   );
 
-  // Tick 3 (4 min later): SPL-50 reopens to Todo via delta!
+  // Tick 3 (4 min later): SPL-50 reopens to Todo via delta, and OTHER-9 reopens cross-team!
   log.length = 0;
   clockMs = Date.parse("2026-12-11T12:04:00.000Z");
+  crossTeamState = "started";
   deltaNodes = [
     {
       ...doneRef,
@@ -1434,12 +1435,17 @@ test("incremental disk cache reuses team and open issues, merges delta updates, 
   });
   assert.deepEqual(
     log,
-    ["delta:2026-12-11T12:01:00.000Z"],
-    "steady-state tick is 1 single delta query",
+    ["delta:2026-12-11T12:01:00.000Z", "batch:99999999-9999-4999-8999-999999999999,OTHER-9"],
+    "delta tick runs 1 team delta plus 1 batched cross-team blocker check (even for previously completed cross-team blockers)",
   );
   assert.ok(
     tick3.issues.some((item) => item.issueKey === "SPL-50" && item.state === "Todo"),
     "reopened terminal issue returns to open issues via delta",
+  );
+  assert.deepEqual(
+    tick3.issues.find((item) => item.issueKey === "SPL-1").blockedBy,
+    [{ issueUuid: "99999999-9999-4999-8999-999999999999", issueKey: "OTHER-9" }],
+    "reopened cross-team blocker immediately blocks SPL-1 on the next cached tick",
   );
 
   // Tick 4 (20 min later): full refresh TTL expires, but team remains cached (< 24h).
@@ -1570,4 +1576,242 @@ test("bodiesDir writes Markdown sidecar files for scoped/active/referenced issue
 
   const unrelatedMeta = snapshot.issueMetadata.find((item) => item.issueKey === "SPL-2");
   assert.equal("bodyFile" in unrelatedMeta, false, "unrelated issues do not write sidecar bodies");
+});
+
+test("cache isolates credentials, invalidates duplicate chains when canonical reopens, and does not advance cursor past sync start", async (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), "ziw-cache-edge-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const cacheFile = path.join(dir, "shared.json");
+  const endpoint = "https://api.linear.app/graphql";
+
+  // 1. Credential scope mismatch refuses cached workspace issues even on the same cacheFile.
+  const calls = [];
+  let workspace = "ws-a";
+  const credRequest = async ({ query, variables }) => {
+    if (query.includes("teams(first")) {
+      calls.push(`teams:${workspace}`);
+      return {
+        data: { teams: { nodes: [{ id: `team-${workspace}`, key: "ENG", name: workspace }] } },
+      };
+    }
+    if (variables?.updatedAfter) {
+      calls.push(`delta:${workspace}`);
+      return { data: { issues: { pageInfo: { hasNextPage: false }, nodes: [] } } };
+    }
+    calls.push(`full:${workspace}`);
+    return {
+      data: {
+        issues: {
+          pageInfo: { hasNextPage: false },
+          nodes: [issue({ identifier: "ENG-1", state: "Todo", description: workspace })],
+        },
+      },
+    };
+  };
+  const wsA = await loadLinearSnapshot({
+    request: credRequest,
+    selector: "ENG",
+    cacheFile,
+    endpoint,
+    credentialScope: "key:aaaa",
+    now: () => Date.parse("2026-12-11T12:00:00.000Z"),
+  });
+  assert.equal(wsA.teamId, "team-ws-a");
+  workspace = "ws-b";
+  const wsB = await loadLinearSnapshot({
+    request: credRequest,
+    selector: "ENG",
+    cacheFile,
+    endpoint,
+    credentialScope: "key:bbbb",
+    now: () => Date.parse("2026-12-11T12:01:00.000Z"),
+  });
+  assert.equal(wsB.teamId, "team-ws-b");
+  assert.deepEqual(calls, ["teams:ws-a", "full:ws-a", "teams:ws-b", "full:ws-b"]);
+
+  // 2. Duplicate chain cache invalidates when the same-team canonical issue reopens.
+  const dupCacheFile = path.join(dir, "dup.json");
+  let canonicalType = "completed";
+  let dupDelta = [];
+  const dupLog = [];
+  const dupRequest = async ({ query, variables }) => {
+    if (query.includes("teams(first")) {
+      return { data: { teams: { nodes: [{ id: "team-id", key: "SPL", name: "Splitch" }] } } };
+    }
+    if (variables?.updatedAfter) {
+      dupLog.push(`delta:${variables.updatedAfter}`);
+      return { data: { issues: { pageInfo: { hasNextPage: false }, nodes: dupDelta } } };
+    }
+    if (variables?.filter) {
+      dupLog.push(`relations:${collectFilterRefs(variables.filter).join(",")}`);
+      return {
+        data: {
+          issues: {
+            pageInfo: { hasNextPage: false },
+            nodes: [
+              {
+                id: "55555555-5555-4555-8555-555555555555",
+                identifier: "SPL-5",
+                team: { id: "team-id" },
+                state: { type: "duplicate" },
+                relations: {
+                  pageInfo: { hasNextPage: false },
+                  nodes: [
+                    {
+                      type: "duplicate",
+                      relatedIssue: {
+                        id: "33333333-3333-4333-8333-333333333333",
+                        identifier: "SPL-3",
+                        team: { id: "team-id" },
+                        state: { type: canonicalType },
+                      },
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+        },
+      };
+    }
+    return {
+      data: {
+        issues: {
+          pageInfo: { hasNextPage: false },
+          nodes: [
+            {
+              ...issue({
+                identifier: "SPL-1",
+                state: "Todo",
+                blockedBy: "SPL-5",
+                blockerState: "duplicate",
+              }),
+              id: "11111111-1111-4111-8111-111111111111",
+            },
+          ],
+        },
+      },
+    };
+  };
+  const d1 = await loadLinearSnapshot({
+    request: dupRequest,
+    selector: "SPL",
+    states: ["Todo"],
+    cacheFile: dupCacheFile,
+    endpoint,
+    now: () => Date.parse("2026-12-11T12:00:00.000Z"),
+  });
+  assert.deepEqual(d1.issues[0].blockedBy, []);
+  // Steady tick with empty delta reuses cached same-team blockerRelations (0 relation lookups).
+  dupLog.length = 0;
+  const d2 = await loadLinearSnapshot({
+    request: dupRequest,
+    selector: "SPL",
+    states: ["Todo"],
+    cacheFile: dupCacheFile,
+    endpoint,
+    now: () => Date.parse("2026-12-11T12:01:00.000Z"),
+  });
+  assert.deepEqual(dupLog, ["delta:2026-12-11T11:59:00.000Z"]);
+  assert.deepEqual(d2.issues[0].blockedBy, []);
+  // Canonical SPL-3 reopens in delta -> SPL-5's cached relation is invalidated and re-fetched!
+  dupLog.length = 0;
+  canonicalType = "started";
+  dupDelta = [
+    {
+      ...issue({ identifier: "SPL-3", state: "In Progress" }),
+      id: "33333333-3333-4333-8333-333333333333",
+      state: { name: "In Progress", type: "started" },
+      updatedAt: "2026-12-11T12:01:30.000Z",
+    },
+  ];
+  const d3 = await loadLinearSnapshot({
+    request: dupRequest,
+    selector: "SPL",
+    states: ["Todo"],
+    cacheFile: dupCacheFile,
+    endpoint,
+    now: () => Date.parse("2026-12-11T12:02:00.000Z"),
+  });
+  assert.ok(dupLog.some((entry) => entry.startsWith("relations:")));
+  assert.deepEqual(d3.issues.find((i) => i.issueKey === "SPL-1").blockedBy, [
+    { issueUuid: "33333333-3333-4333-8333-333333333333", issueKey: "SPL-3" },
+  ]);
+
+  // 3. Pagination write newer than syncStartedMs never advances cursor past syncStartedMs - 60s.
+  const pageCacheFile = path.join(dir, "page.json");
+  let observedUpdatedAfter = null;
+  const pageRequest = async ({ query, variables }) => {
+    if (query.includes("teams(first")) {
+      return { data: { teams: { nodes: [{ id: "team-id", key: "SPL", name: "Splitch" }] } } };
+    }
+    if (variables?.updatedAfter) {
+      observedUpdatedAfter = variables.updatedAfter;
+      return {
+        data: {
+          issues: {
+            pageInfo: { hasNextPage: false },
+            nodes: [
+              {
+                ...issue({ identifier: "SPL-1", state: "Done" }),
+                state: { name: "Done", type: "completed" },
+                updatedAt: "2026-12-11T12:00:02.000Z",
+              },
+            ],
+          },
+        },
+      };
+    }
+    if (!variables?.after) {
+      return {
+        data: {
+          issues: {
+            pageInfo: { hasNextPage: true, endCursor: "p2" },
+            nodes: [
+              {
+                ...issue({ identifier: "SPL-1", state: "Todo" }),
+                updatedAt: "2026-12-11T11:00:00.000Z",
+              },
+            ],
+          },
+        },
+      };
+    }
+    return {
+      data: {
+        issues: {
+          pageInfo: { hasNextPage: false, endCursor: null },
+          nodes: [
+            // Written AFTER syncStartedMs (12:00:00) while paginating!
+            {
+              ...issue({ identifier: "SPL-2", state: "Todo" }),
+              updatedAt: "2026-12-11T12:00:05.000Z",
+            },
+          ],
+        },
+      },
+    };
+  };
+  await loadLinearSnapshot({
+    request: pageRequest,
+    selector: "SPL",
+    states: ["Todo"],
+    cacheFile: pageCacheFile,
+    endpoint,
+    now: () => Date.parse("2026-12-11T12:00:00.000Z"),
+  });
+  const afterDelta = await loadLinearSnapshot({
+    request: pageRequest,
+    selector: "SPL",
+    states: ["Todo"],
+    cacheFile: pageCacheFile,
+    endpoint,
+    now: () => Date.parse("2026-12-11T12:00:30.000Z"),
+  });
+  assert.equal(observedUpdatedAfter, "2026-12-11T11:59:00.000Z");
+  assert.deepEqual(
+    afterDelta.issues.map((item) => item.issueKey),
+    ["SPL-2"],
+    "SPL-1 completion at 12:00:02 during pagination was not skipped",
+  );
 });
