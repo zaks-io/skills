@@ -60,7 +60,7 @@ test("tick-plan advances PRs and fills worker slots in the same tick", () => {
           reviewVerdict: "Ready to Merge",
         },
       },
-      startableTickets: [{ id: "MAIN-256", footprint: ["apps/web"] }],
+      startableTickets: [{ id: "MAIN-256", labels: ["risk-normal"], footprint: ["apps/web"] }],
     },
   });
 
@@ -180,6 +180,7 @@ test("tick-plan reuses a pending hosted review for an equivalent rebased diff", 
         {
           number: 244,
           state: "open",
+          labels: ["risk-normal"],
           headSha: "rebased-head",
           reviewDiffFingerprint: "stable-hosted-diff",
           changedFiles: 2,
@@ -219,6 +220,7 @@ test("tick-plan requests hosted review again when the review-relevant diff chang
         {
           number: 245,
           state: "open",
+          labels: ["risk-normal"],
           headSha: "new-head",
           reviewDiffFingerprint: "new-hosted-diff",
           changedFiles: 2,
@@ -281,6 +283,7 @@ test("tick-plan conservatively normalizes hosted-review required aliases", () =>
           {
             number,
             state: "open",
+            labels: ["risk-normal"],
             headSha: `head-${number}`,
             reviewDiffFingerprint: `diff-${number}`,
             changedFiles: 2,
@@ -487,7 +490,7 @@ test("tick-plan reviews draft PRs without withholding worker dispatch", () => {
     },
     config: { workerConcurrencyCap: 1 },
     state: {
-      startableTickets: [{ id: "ZAK-1", footprint: ["src/a.ts"] }],
+      startableTickets: [{ id: "ZAK-1", labels: ["risk-normal"], footprint: ["src/a.ts"] }],
     },
   });
 
@@ -682,8 +685,8 @@ test("tick-plan selects only non-colliding dispatch work", () => {
     config: { workerConcurrencyCap: 3 },
     state: {
       startableTickets: [
-        { id: "ZAK-1", footprint: ["packages/ui/button.ts"] },
-        { id: "ZAK-2", footprint: ["apps/web/routes/home.tsx"] },
+        { id: "ZAK-1", labels: ["risk-normal"], footprint: ["packages/ui/button.ts"] },
+        { id: "ZAK-2", labels: ["risk-normal"], footprint: ["apps/web/routes/home.tsx"] },
       ],
     },
   });
@@ -837,7 +840,7 @@ test("tick-plan uses the configured in-progress state before dispatch", () => {
     snapshot: { v: 3, repo: "zaks-io/example", prs: [] },
     config: { workerConcurrencyCap: 1, inProgressState: "Started" },
     state: {
-      startableTickets: [{ id: "ZAK-1", footprint: ["src/a.ts"] }],
+      startableTickets: [{ id: "ZAK-1", labels: ["risk-normal"], footprint: ["src/a.ts"] }],
     },
   });
 
@@ -1558,24 +1561,21 @@ const priorLocalReview = (reviewVerdict) => ({
   },
 });
 
-test("after a clean cross-family review, the required hosted reviewer covers the delta", () => {
+test("a new diff needs a cross-family delta review even after hosted review", () => {
   const input = hostedLifecycleInput(
     { reviewDiffFingerprint: "patch-id:before-hosted-fix" },
     {},
     priorLocalReview("APPROVE"),
   );
   delete input.snapshot.prs[0].latestReviews.human;
-  const kinds = runCompactPlan(input).actions.map((action) => action.kind);
-  assert.equal(kinds[0], "resolve-hosted-review-mode");
-  assert.equal(kinds.includes("request-review"), false);
-
-  input.snapshot.prs[0].isDraft = true;
-  assert.equal(runCompactPlan(input).actions[0].kind, "resolve-hosted-review-mode");
+  const [delta] = runCompactPlan(input).actions;
+  assert.equal(delta.kind, "request-review");
+  assert.equal(delta.deltaFrom, "locally-reviewed-head");
 
   input.state.reviewEvidenceByPr[7].reviewerFamily = "openai";
   const sameFamily = runCompactPlan(input).actions[0];
   assert.equal(sameFamily.kind, "request-review");
-  assert.equal(sameFamily.deltaFrom, "locally-reviewed-head");
+  assert.equal(sameFamily.deltaFrom, undefined);
 });
 
 test("fixes for cross-family findings get a cross-family delta review despite hosted review", () => {
@@ -1587,9 +1587,7 @@ test("fixes for cross-family findings get a cross-family delta review despite ho
 });
 
 for (const [name, review, config] of [
-  ["stale diff", { reviewDiffFingerprint: "patch-id:stale" }, {}],
   ["changes requested", { state: "CHANGES_REQUESTED" }, {}],
-  ["missing fingerprint on an older commit", { reviewDiffFingerprint: undefined }, {}],
   ["explicit empty bot list", {}, { hostedReviewBots: [] }],
   ["dismissed", { state: "DISMISSED" }, {}],
   ["pending", { state: "PENDING" }, {}],
@@ -1626,15 +1624,25 @@ test("hosted bot logins normalize case and suffixes, and a live hosted review be
     const kinds = runCompactPlan(input).actions.map((action) => action.kind);
     assert.equal(kinds.includes("route-human-merge"), true, JSON.stringify(saved));
   }
-  input.snapshot.prs[0].latestReviews["CodeRabbitAI[bot]"].reviewDiffFingerprint = "patch-id:old";
+  input.snapshot.prs[0].latestReviews["CodeRabbitAI[bot]"].state = "DISMISSED";
   input.state.hostedReviewByPr = { 7: { hostedReviewComplete: false } };
   assert.equal(runCompactPlan(input).actions[0].kind, "request-hosted-review");
+});
+
+test("a hosted review of an earlier diff completes the once-per-PR hosted gate", () => {
+  for (const review of [
+    { reviewDiffFingerprint: "patch-id:stale" },
+    { reviewDiffFingerprint: undefined },
+  ]) {
+    const kinds = runCompactPlan(hostedLifecycleInput(review)).actions.map((a) => a.kind);
+    assert.equal(kinds.includes("route-human-merge"), true, JSON.stringify(review));
+  }
 });
 
 test("tier policy requires hosted review even when explicit required is false", () => {
   const output = runCompactPlan(
     hostedLifecycleInput(
-      { reviewDiffFingerprint: "stale" },
+      { state: "DISMISSED" },
       {},
       {
         hostedReviewByPr: { 7: { required: false } },
@@ -1646,7 +1654,7 @@ test("tier policy requires hosted review even when explicit required is false", 
 
 test("omitted tier policy requires hosted review at normal and high risk; an empty list disables it", () => {
   const kinds = (config, labels) => {
-    const input = hostedLifecycleInput({ reviewDiffFingerprint: "stale" }, config);
+    const input = hostedLifecycleInput({ state: "DISMISSED" }, config);
     if (labels) input.snapshot.prs[0].labels = labels;
     return runCompactPlan(input).actions.map((action) => action.kind);
   };
@@ -1784,7 +1792,7 @@ test("a running review request covers the PR by same-format fingerprint, else by
   assert.equal(runCompactPlan(input).actions[0].idempotencyKey, "review:7:base-merged-head");
 });
 
-test("a hosted review without a fingerprint counts only on the current head", () => {
+test("a hosted review without a fingerprint completes the hosted gate", () => {
   const output = runCompactPlan(
     hostedLifecycleInput({ headSha: "base-merged-head", reviewDiffFingerprint: undefined }),
   );
@@ -1869,7 +1877,7 @@ test("a risk tier recorded with review evidence also requires hosted review", ()
   assert.equal(output.actions[0].kind, "resolve-hosted-review-mode");
 });
 
-test("recorded hosted evidence in another fingerprint format covers its exact head", () => {
+test("a recorded hosted completion counts once per PR at any head or fingerprint format", () => {
   const kinds = (hostedReviewHeadSha) =>
     runCompactPlan(
       reviewLifecycleInput(
@@ -1887,7 +1895,7 @@ test("recorded hosted evidence in another fingerprint format covers its exact he
       ),
     ).actions.map((action) => action.kind);
   assert.equal(kinds("base-merged-head").includes("route-human-merge"), true);
-  assert.equal(kinds("older-head")[0], "resolve-hosted-review-mode");
+  assert.equal(kinds("older-head").includes("route-human-merge"), true);
 });
 
 test("current findings on a draft route to fixes before readiness", () => {
@@ -2013,4 +2021,89 @@ test("a ticket without a risk label goes to Triage before dispatch", () => {
   const [action] = output.actions;
   assert.equal(action.kind, "prepare-ticket");
   assert.deepEqual(action.startableBlockers, ["missing risk label"]);
+});
+
+test("live PR labels outrank labels saved with review evidence", () => {
+  const input = hostedLifecycleInput(
+    {},
+    {},
+    { reviewEvidenceByPr: { 7: { labels: ["risk-low"], prLabels: ["risk-low"] } } },
+  );
+  const kinds = runCompactPlan(input).actions.map((action) => action.kind);
+  assert.equal(kinds.includes("route-human-merge"), true);
+  assert.equal(kinds.includes("arm-auto-merge"), false);
+});
+
+test("production keeps high risk for human merge even when config lists it for auto-merge", () => {
+  const kinds = runCompactPlan(
+    hostedLifecycleInput({}, { autoMergeRiskTiers: ["low", "medium", "high"] }),
+  ).actions.map((action) => action.kind);
+  assert.equal(kinds.includes("route-human-merge"), true);
+  assert.equal(kinds.includes("arm-auto-merge"), false);
+});
+
+test("a reviewed draft holds for Triage without risk and for a human after a hosted skip", () => {
+  const input = reviewLifecycleInput(
+    { isDraft: true, labels: [], latestReviews: { human: humanApproval() } },
+    { hostedReviewProvider: "CodeRabbit" },
+  );
+  const unassessed = runCompactPlan(input);
+  assert.deepEqual(unassessed.actions, []);
+  assert.equal(unassessed.holds[0].reason, "RISK_UNASSESSED");
+
+  input.snapshot.prs[0].labels = ["risk-normal"];
+  input.state.hostedReviewByPr = { 7: { skipped: true } };
+  const skipped = runCompactPlan(input);
+  assert.deepEqual(skipped.actions, []);
+  assert.equal(skipped.holds[0].reason, "HOSTED_REVIEW_SKIPPED");
+});
+
+test("enabled auto-review does not wait on a draft; the hosted review is requested", () => {
+  const input = reviewLifecycleInput(
+    { isDraft: true, labels: ["risk-normal"], latestReviews: { human: humanApproval() } },
+    { hostedReviewProvider: "CodeRabbit" },
+    { hostedReviewByPr: { 7: { autoReviewMode: "enabled" } } },
+  );
+  assert.equal(runCompactPlan(input).actions[0].kind, "request-hosted-review");
+});
+
+test("a stale hosted changes request goes to a human once the CLI fallback ran or was skipped", () => {
+  const input = hostedLifecycleInput(
+    { state: "CHANGES_REQUESTED", reviewDiffFingerprint: "patch-id:before-fix" },
+    {},
+  );
+  input.snapshot.prs[0].reviewDecision = "CHANGES_REQUESTED";
+  for (const saved of [
+    {
+      hostedReviewComplete: true,
+      hostedReviewDiffFingerprint: "patch-id:current",
+      hostedReviewHeadSha: "base-merged-head",
+    },
+    { skipped: true },
+  ]) {
+    input.state.hostedReviewByPr = { 7: saved };
+    const output = runCompactPlan(input);
+    assert.deepEqual(output.actions, [], JSON.stringify(saved));
+    assert.equal(output.holds[0].reason, "HOSTED_CHANGES_REQUEST_STALE");
+  }
+});
+
+test("a saved startable ticket without live facts needs a risk label to dispatch", () => {
+  const input = (labels) => ({
+    snapshot: { repo: "example/repo", prs: [], linear: { issues: [] } },
+    config: { mergeAuthority: "agent" },
+    state: { startableTickets: [{ id: "EXA-1", labels, footprint: ["src/a.ts"] }] },
+  });
+  const unassessed = runCompactPlan(input([]));
+  assert.equal(
+    unassessed.actions.some((action) => action.kind === "dispatch"),
+    false,
+  );
+  assert.deepEqual(unassessed.holds, [
+    { target: "ticket:EXA-1", reason: "RISK_UNASSESSED", owner: "ziw-triage" },
+  ]);
+  assert.equal(
+    runCompactPlan(input(["risk-low"])).actions.some((action) => action.kind === "dispatch"),
+    true,
+  );
 });

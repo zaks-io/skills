@@ -84,10 +84,11 @@ a PR does not merge.
 | Normal | `risk-normal`                                                  | Yes           | Configured authority      |
 | High   | `risk-security-sensitive`, `risk-schema`, `risk-cross-cutting` | Yes           | Human, in production mode |
 
-Every PR needs a clean independent review from a model family other than the
-author's, or a human approval. The hosted reviewer, or its CLI fallback when it
-is unavailable, runs while the PR is still a draft and never replaces that
-review. A required hosted review that cannot run routes the merge to a human.
+Every new diff needs a clean independent review from a model family other than
+the author's, or a human approval. The hosted reviewer, or its CLI fallback when
+it is unavailable, runs once per PR while it is still a draft and never replaces
+that review. A required hosted review that cannot run, or a stale hosted change
+request after that run, goes to a human.
 
 ## Rules for every skill
 

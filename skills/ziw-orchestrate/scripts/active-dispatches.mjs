@@ -70,6 +70,11 @@ export function reconcileActiveDelivery({
   pullRequests = [],
   issuesForPrMetadata = [],
 }) {
+  const liveIssues = union(
+    snapshot.linear?.activeIssues,
+    snapshot.linear?.issues,
+    snapshot.linear?.issueMetadata,
+  );
   const linearIssues = union(
     snapshot.linear?.activeIssues,
     state.activeLinearIssues,
@@ -246,8 +251,14 @@ export function reconcileActiveDelivery({
     const hintOnly = refs.size > 0 && !pr.issueRef && toArray(pr.issueRefs).length === 0;
     if ((refs.size > 1 || hintOnly) && normalize(pr.riskTier ?? pr.tier) !== "high")
       pr.riskTier = "medium";
-    const labels = matches.flatMap((issue) => toArray(issue.labels));
-    if (labels.length) pr.issueLabels = union(pr.issueLabels, labels);
+    // Each linked ticket's live labels replace saved copies, even when empty.
+    const labels = [...refs].flatMap((ref) => {
+      const current = liveIssues.filter((issue) => issue.issueRef === ref);
+      return (current.length ? current : matches.filter((issue) => issue.issueRef === ref)).flatMap(
+        (issue) => toArray(issue.labels),
+      );
+    });
+    if (refs.size) pr.issueLabels = union(labels);
   }
   return {
     dispatches: [...workers, ...retainedReservations],

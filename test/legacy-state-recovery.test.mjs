@@ -129,7 +129,11 @@ for (const alias of [pr.id, pr.url, pr.headSha, pr.headRefName]) {
     });
     assert.equal(completed.status, 0, completed.stderr);
     assert.equal(read().reviewRequestsByPr[42].status, "completed");
-    assert.equal(plan().actions.find((action) => action.target === "pr:42").kind, "mark-ready");
+    // Unlabeled risk keeps the reviewed draft from leaving draft.
+    assert.equal(
+      plan().holds.find((action) => action.target === "pr:42").reason,
+      "RISK_UNASSESSED",
+    );
     const replay = record();
     assert.equal(replay.status, 0, replay.stderr);
     assert.deepEqual(read().reviewEvidenceByPr[99], otherEvidence);

@@ -53,7 +53,8 @@ for (const name of fs
     const state = migrate().state;
     // Corrections to the captured baseline, named so the fixtures stay unchanged:
     // a partial saved PR cannot make the live draft merge-ready, and a migrated
-    // review records no model families, so it never counts as cross-family review.
+    // review records no model families, so it never counts as cross-family review
+    // and cannot anchor a delta review.
     const reviewPr12 = {
       target: "pr:12",
       kind: "request-review",
@@ -77,7 +78,12 @@ for (const name of fs
               action.target === "pr:12" && action.kind === "mark-ready" ? reviewPr12 : action,
             ),
           }
-        : input.expected;
+        : ["review-delta.json", "pr-fallback-fingerprint-stale.json"].includes(name)
+          ? {
+              ...input.expected,
+              actions: input.expected.actions.map(({ deltaFrom, ...action }) => action),
+            }
+          : input.expected;
     assert.deepEqual(decisions(planTick({ ...input, state })), expected);
   });
 }

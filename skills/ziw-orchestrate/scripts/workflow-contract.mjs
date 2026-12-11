@@ -359,14 +359,12 @@ function resolvedDeliveryMode(config = {}) {
   return normalize(config.deliveryMode) === "velocity" ? "velocity" : "production";
 }
 
+// Config can narrow a mode's tiers but never widen them: production keeps high
+// risk for human merge.
 function grantedAutoMergeTiers(config = {}) {
-  return valueSet(
-    config.autoMergeRiskTiers != null
-      ? config.autoMergeRiskTiers
-      : resolvedDeliveryMode(config) === "velocity"
-        ? RISK_TIERS
-        : ["low", "medium"],
-  );
+  const modeTiers = resolvedDeliveryMode(config) === "velocity" ? RISK_TIERS : ["low", "medium"];
+  const configured = valueSet(config.autoMergeRiskTiers ?? modeTiers);
+  return new Set(modeTiers.filter((tier) => configured.has(tier)));
 }
 
 export function mergeReadinessFacts(state = {}) {
@@ -384,10 +382,9 @@ export function mergeReadinessFacts(state = {}) {
       state.isDraft === true ||
       prState === "draft" ||
       normalize(state.draftState) === "draft",
+    // Hosted review runs once per PR; the cross-family review covers later diffs.
     hostedReviewBlocked: Boolean(
-      hostedReviewRequired &&
-      !hostedReviewSkipped &&
-      !(hostedReviewComplete && hostedReviewCoversCurrentDiff(state)),
+      hostedReviewRequired && !hostedReviewSkipped && !hostedReviewComplete,
     ),
     open: Boolean((state.open ?? !terminal) && !terminal),
     reviewEvidenceCurrent: currentReviewEvidence(state),
@@ -561,18 +558,16 @@ export function currentReviewStatus(state = {}, config = {}) {
   if (!localCovers && hostedCurrent && normalize(state.reviewDecision) === "changes_requested") {
     return { status: "blocking", reason: "blocking findings or changes requested remain" };
   }
-  // A clean cross-family review must cover the current diff, or precede fixes
-  // that the hosted reviewer has reviewed.
-  const covered = localCurrent || (hostedCurrent && reviewVerdictKind(state) === "clean");
-  if (!crossFamilyReview(state) || !covered) {
+  // A clean cross-family review must cover the current diff.
+  if (!crossFamilyReview(state) || !localCurrent) {
     return {
       status: "missing",
       reason: "current review-relevant diff lacks clean cross-family review evidence",
     };
   }
-  const independentReviews = localCurrent ? countEvidence(state.independentReviewCount) : 1;
   if (
-    independentReviews < reviewDepthRequirement(riskTier(state, config), config).independentReviews
+    countEvidence(state.independentReviewCount) <
+    reviewDepthRequirement(riskTier(state, config), config).independentReviews
   ) {
     return {
       status: "missing",
@@ -1021,10 +1016,10 @@ export function hostedReviewEscalationDecision(state = {}, config = {}) {
     };
   }
 
-  if (state.hostedReviewComplete && hostedCoversDiff) {
+  if (state.hostedReviewComplete) {
     return {
       action: workflowDecisionActions.hostedReviewComplete,
-      reason: "hosted review already covers the current review-relevant diff",
+      reason: "hosted review already ran on this PR",
     };
   }
 
@@ -1042,7 +1037,9 @@ export function hostedReviewEscalationDecision(state = {}, config = {}) {
     };
   }
 
-  if (hasPr && autoReviewMode === "enabled") {
+  const draft = state.draft === true || normalize(state.prState) === "draft";
+  // Automatic review commonly skips drafts, so drafts request it explicitly.
+  if (hasPr && autoReviewMode === "enabled" && !draft) {
     return {
       action: workflowDecisionActions.hostedReviewPending,
       reason: "auto-review is enabled; wait for hosted review state",

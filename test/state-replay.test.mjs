@@ -140,7 +140,8 @@ test("an older identity-less pending review accepts verified enrichment and its 
   save({ reviewRequestsByPr: { 42: request } });
   save({ reviewEvidenceByPr: { 42: evidence } });
   assert.equal(read().reviewRequestsByPr[42].status, "completed");
-  assert.equal(plan().actions.find((entry) => entry.target === "pr:42").kind, "mark-ready");
+  // Unlabeled risk keeps the reviewed draft from leaving draft.
+  assert.equal(plan().holds.find((entry) => entry.target === "pr:42").reason, "RISK_UNASSESSED");
 });
 
 test("legacy enrichment cannot replace a known head or session", (t) => {

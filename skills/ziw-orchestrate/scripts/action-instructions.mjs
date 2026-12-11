@@ -19,7 +19,7 @@ export const actionInstructions = {
     "Rerun CI once on this head. If checks still do not appear, report the missing evidence.",
   "mark-ready": "Mark this draft PR ready for review.",
   "request-hosted-review":
-    "Trigger the configured hosted reviewer once for this diff, draft or not, then record requested. If it stays unavailable, run its configured CLI fallback on the same diff and record a clean result as hostedReviewComplete with that diff's fingerprint and head. Record skipped only when neither can run.",
+    "Trigger the configured hosted reviewer once for this PR, draft or not, then record requested. If it stays unavailable, run its configured CLI fallback on the same diff and record a clean result as hostedReviewComplete with that diff's fingerprint and head. Record skipped only when neither can run.",
   "resolve-hosted-review-mode":
     "Check whether the configured hosted reviewer runs automatically. Record autoReviewMode as enabled or disabled.",
   "apply-human-merge-pr-label": "Apply the action's label to this PR.",

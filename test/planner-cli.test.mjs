@@ -408,6 +408,8 @@ test("derived evidence uses the v3 contract; delta review brief points to previo
         reviewedHeadSha: "head-1",
         reviewedDiffFingerprint: "patch-id:one",
         independentReviewCount: 1,
+        authorFamily: "openai",
+        reviewerFamily: "anthropic",
       },
     },
   };

@@ -808,7 +808,7 @@ test("current hosted review evidence wins when auto-review mode is unknown", () 
     }),
     {
       action: workflowDecisionActions.hostedReviewComplete,
-      reason: "hosted review already covers the current review-relevant diff",
+      reason: "hosted review already ran on this PR",
     },
   );
 });
@@ -1367,7 +1367,7 @@ test("current review status is independent of draft and hosted-review merge gate
   );
 });
 
-test("a hosted review covers fixes only after a clean cross-family review", () => {
+test("a hosted review never covers a diff the cross-family review has not seen", () => {
   const hostedOnly = {
     ...greenPr,
     reviewEvidenceCurrent: false,
@@ -1378,21 +1378,11 @@ test("a hosted review covers fixes only after a clean cross-family review", () =
     hostedReviewComplete: true,
     hostedReviewDiffFingerprint: "new",
   };
-  assert.equal(currentReviewStatus(hostedOnly).status, "clean");
-  assert.equal(
-    currentReviewStatus({ ...hostedOnly, reviewVerdict: "NEEDS REVISION" }).status,
-    "missing",
-  );
-  assert.equal(currentReviewStatus({ ...hostedOnly, reviewerFamily: "openai" }).status, "missing");
-  assert.equal(
-    currentReviewStatus(hostedOnly, { requiredIndependentReviews: 2 }).status,
-    "missing",
-  );
+  assert.equal(currentReviewStatus(hostedOnly).status, "missing");
   assert.equal(
     currentReviewStatus({ ...hostedOnly, reviewDecision: "CHANGES_REQUESTED" }).status,
     "blocking",
   );
-  assert.equal(currentReviewStatus({ ...hostedOnly, hostedReviewSkipped: true }).status, "missing");
   assert.equal(
     currentReviewStatus({
       ...hostedOnly,
@@ -1403,7 +1393,11 @@ test("a hosted review covers fixes only after a clean cross-family review", () =
     "blocking",
   );
   assert.equal(
-    currentReviewStatus({ ...hostedOnly, hostedReviewDiffFingerprint: "old" }).status,
-    "missing",
+    currentReviewStatus({
+      ...hostedOnly,
+      reviewedDiffFingerprint: "new",
+      reviewEvidenceCurrent: true,
+    }).status,
+    "clean",
   );
 });

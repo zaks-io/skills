@@ -102,9 +102,9 @@ process.stdout.write(JSON.stringify({ data: { repository } }));
         v: 3,
         repo: "zaks-io/skills",
         startableTickets: [
-          { issueKey: "SKI-100", footprint: ["src/shared.js"] },
-          { issueKey: "SKI-101", footprint: ["src/previous.js"] },
-          { issueKey: "SKI-102", footprint: ["src/separate.js"] },
+          { issueKey: "SKI-100", labels: ["risk-normal"], footprint: ["src/shared.js"] },
+          { issueKey: "SKI-101", labels: ["risk-normal"], footprint: ["src/previous.js"] },
+          { issueKey: "SKI-102", labels: ["risk-normal"], footprint: ["src/separate.js"] },
         ],
       },
     }),
