@@ -85,7 +85,8 @@ estimate when config requires one.
    unclear, stop and report the decision you need. Don't improvise.
 7. Report friction, such as a broken tool or confusing instruction, once with
    the configured complaint tool and without secrets.
-8. Conserve tracker rate limits: when a sidecar ticket body file is given, read
-   it from disk instead of re-fetching the issue. For ad-hoc Linear reads when
-   `LINEAR_API_URL` or `LINEAR_API_KEY` is set, prefer `linear-graphql.mjs`
-   (`issue <ID...>` or `issues`) over Linear MCP `get_issue`/`list_issues`.
+8. Conserve tracker rate limits: when a sidecar ticket body file is given and
+   readable on disk, read it instead of re-fetching; otherwise fetch the ticket
+   once. For ad-hoc Linear reads when `LINEAR_API_URL` or `LINEAR_API_KEY` is
+   set, prefer `linear-graphql.mjs` (`issue <ID...>` or `issues`) over Linear
+   MCP `get_issue`/`list_issues`.

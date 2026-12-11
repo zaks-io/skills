@@ -1,5 +1,6 @@
 export const ISSUE_KEY_PATTERN = /^[A-Za-z][A-Za-z0-9]*-[0-9]+$/;
 export const ISSUE_UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const MAX_LINEAR_ISSUE_NUMBER = 2_147_483_647;
 
 export function parseIssueKey(key) {
   const normalized = String(key ?? "")
@@ -51,8 +52,10 @@ export function buildIssuesByRefsFilter(refs = []) {
     if (ref.issueUuid) uuids.add(ref.issueUuid);
     if (ref.issueKey) {
       const { teamKey, number } = parseIssueKey(ref.issueKey);
-      if (!numbersByTeam.has(teamKey)) numbersByTeam.set(teamKey, new Set());
-      numbersByTeam.get(teamKey).add(number);
+      if (Number.isSafeInteger(number) && number >= 1 && number <= MAX_LINEAR_ISSUE_NUMBER) {
+        if (!numbersByTeam.has(teamKey)) numbersByTeam.set(teamKey, new Set());
+        numbersByTeam.get(teamKey).add(number);
+      }
     }
   }
 
@@ -96,6 +99,7 @@ export async function fetchIssuesByRefs(
     const filter = buildIssuesByRefsFilter(chunk);
     if (!filter) continue;
     let after = null;
+    const seenCursors = new Set();
     do {
       let body;
       try {
@@ -136,16 +140,38 @@ export async function fetchIssuesByRefs(
               : "Linear batched issues query returned malformed issue record",
           );
         }
-        const nodeKey = node.id
-          ? `uuid:${String(node.id).toLowerCase()}`
-          : node.identifier
-            ? `key:${String(node.identifier).toUpperCase()}`
-            : null;
-        if (nodeKey) nodesById.set(nodeKey, node);
+        const nodeKey =
+          typeof node.id === "string" && node.id.trim()
+            ? `uuid:${node.id.toLowerCase()}`
+            : typeof node.identifier === "string" && node.identifier.trim()
+              ? `key:${node.identifier.toUpperCase()}`
+              : null;
+        if (!nodeKey) {
+          throw new Error(
+            errorPrefix
+              ? `${errorPrefix}: referenced Linear issue lookup returned malformed issue record`
+              : "Linear batched issues query returned malformed issue record",
+          );
+        }
+        nodesById.set(nodeKey, node);
       }
       after = connection.pageInfo?.hasNextPage ? connection.pageInfo.endCursor : null;
       if (connection.pageInfo?.hasNextPage && !after) {
-        throw new Error("Linear batched issues query reported another page without an end cursor");
+        throw new Error(
+          errorPrefix
+            ? `${errorPrefix}: referenced Linear issue lookup reported another page without an end cursor`
+            : "Linear batched issues query reported another page without an end cursor",
+        );
+      }
+      if (after) {
+        if (seenCursors.has(after)) {
+          throw new Error(
+            errorPrefix
+              ? `${errorPrefix}: referenced Linear issue lookup repeated pagination cursor`
+              : "Linear batched issues query repeated pagination cursor",
+          );
+        }
+        seenCursors.add(after);
       }
     } while (after);
   }
@@ -281,6 +307,7 @@ query($filter: IssueFilter!, $limit: Int!, $after: String) {
   let cursor = after ?? null;
   let hasNextPage = false;
   let endCursor = null;
+  const seenCursors = new Set(cursor ? [cursor] : []);
   do {
     const body = await request({ query, variables: { filter, limit, after: cursor } });
     const page = body?.data?.issues;
@@ -293,7 +320,15 @@ query($filter: IssueFilter!, $limit: Int!, $after: String) {
     if (all && hasNextPage && !endCursor) {
       throw new Error("Linear issues query reported another page without an end cursor");
     }
-    cursor = all && hasNextPage ? endCursor : null;
+    if (all && hasNextPage) {
+      if (seenCursors.has(endCursor)) {
+        throw new Error("Linear issues query repeated pagination cursor");
+      }
+      seenCursors.add(endCursor);
+      cursor = endCursor;
+    } else {
+      cursor = null;
+    }
   } while (cursor);
   return {
     issues,

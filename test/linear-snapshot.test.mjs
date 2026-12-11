@@ -1,5 +1,13 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -1814,4 +1822,221 @@ test("cache isolates credentials, invalidates duplicate chains when canonical re
     ["SPL-2"],
     "SPL-1 completion at 12:00:02 during pagination was not skipped",
   );
+});
+
+test("hardening: identityless batch nodes, renamed blocker UUID lookup, invalid cache maps, repeated cursors, redacted blocker refresh errors, and nonfatal cache write I/O", async (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), "ziw-hardening-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const endpoint = "http://127.0.0.1:8766/linear-api";
+
+  // 1. Identityless batch node `{}` and missing pagination cursor both fail with errorPrefix.
+  for (const response of [
+    { data: { issues: { pageInfo: { hasNextPage: false }, nodes: [{}] } } },
+    { data: { issues: { pageInfo: { hasNextPage: true, endCursor: null }, nodes: [] } } },
+  ]) {
+    const request = async ({ query, variables }) => {
+      if (query.includes("teams(first"))
+        return { data: { teams: { nodes: [{ id: "team", key: "SPL", name: "Splitch" }] } } };
+      if (variables?.filter) return response;
+      return { data: { issues: { pageInfo: { hasNextPage: false }, nodes: [] } } };
+    };
+    await assert.rejects(
+      loadLinearSnapshot({
+        request,
+        selector: "SPL",
+        issueRefs: [{ issueKey: "SPL-2" }],
+        issueRefPaths: ["--state/scopeIssues/0"],
+      }),
+      /--state\/scopeIssues\/0:/,
+    );
+  }
+
+  // 2. Repeated pagination cursor aborts instead of looping infinitely.
+  await assert.rejects(
+    loadLinearSnapshot({
+      request: async ({ query }) =>
+        query.includes("teams(first")
+          ? { data: { teams: { nodes: [{ id: "team", key: "SPL", name: "Splitch" }] } } }
+          : {
+              data: { issues: { pageInfo: { hasNextPage: true, endCursor: "stuck" }, nodes: [] } },
+            },
+      selector: "SPL",
+    }),
+    /repeated pagination cursor/,
+  );
+
+  // 3. Blocker found by UUID after moving to another team key (SPL-12 -> ENG-7) resolves cleanly.
+  const movedUuid = "11111111-2222-4333-8444-555555555555";
+  const movedResult = await loadLinearSnapshot({
+    request: async ({ query, variables }) => {
+      if (query.includes("teams(first"))
+        return { data: { teams: { nodes: [{ id: "team", key: "SPL", name: "Splitch" }] } } };
+      if (variables?.filter) {
+        return {
+          data: {
+            issues: {
+              pageInfo: { hasNextPage: false },
+              nodes: [
+                {
+                  id: movedUuid,
+                  identifier: "ENG-7",
+                  team: { id: "other-team" },
+                  state: { type: "duplicate" },
+                  relations: {
+                    pageInfo: { hasNextPage: false },
+                    nodes: [
+                      {
+                        type: "duplicate",
+                        relatedIssue: {
+                          id: "22222222-3333-4444-8555-666666666666",
+                          identifier: "ENG-9",
+                          team: { id: "other-team" },
+                          state: { type: "started" },
+                        },
+                      },
+                    ],
+                  },
+                },
+              ],
+            },
+          },
+        };
+      }
+      return {
+        data: {
+          issues: {
+            pageInfo: { hasNextPage: false },
+            nodes: [
+              {
+                ...issue({ identifier: "SPL-1", state: "Todo" }),
+                inverseRelations: {
+                  pageInfo: { hasNextPage: false },
+                  nodes: [
+                    {
+                      type: "blocks",
+                      issue: { id: movedUuid, identifier: "SPL-12", state: { type: "duplicate" } },
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+        },
+      };
+    },
+    selector: "SPL",
+  });
+  assert.deepEqual(movedResult.issues[0].blockedBy, [
+    { issueUuid: "22222222-3333-4444-8555-666666666666", issueKey: "ENG-9" },
+  ]);
+
+  // 4. Invalid cache map (`openIssues: []`) is treated as a cache miss and runs full scan.
+  const badMapCache = path.join(dir, "bad-map.json");
+  writeFileSync(
+    badMapCache,
+    JSON.stringify({
+      v: 1,
+      endpoint,
+      credentialScope: "",
+      selector: "SPL",
+      team: { id: "team", key: "SPL", name: "Splitch" },
+      fullSyncAt: "2026-12-11T12:00:00.000Z",
+      lastSyncAt: "2026-12-11T11:59:00.000Z",
+      openIssues: [],
+    }),
+  );
+  let ranFull = false;
+  const recovered = await loadLinearSnapshot({
+    request: async ({ query, variables }) => {
+      if (query.includes("teams(first"))
+        return { data: { teams: { nodes: [{ id: "team", key: "SPL", name: "Splitch" }] } } };
+      if (!variables?.updatedAfter) ranFull = true;
+      return {
+        data: {
+          issues: { pageInfo: { hasNextPage: false }, nodes: [issue({ identifier: "SPL-1" })] },
+        },
+      };
+    },
+    selector: "SPL",
+    cacheFile: badMapCache,
+    endpoint,
+    now: () => Date.parse("2026-12-11T12:01:00.000Z"),
+  });
+  assert.equal(ranFull, true);
+  assert.deepEqual(
+    recovered.issues.map((i) => i.issueKey),
+    ["SPL-1"],
+  );
+
+  // 5. Cross-team blocker refresh errors redact provider response text.
+  const crossCache = path.join(dir, "cross.json");
+  const secretMarker = "secret-provider-response-text";
+  const crossIssue = {
+    ...issue({ identifier: "SPL-1", state: "Todo" }),
+    inverseRelations: {
+      pageInfo: { hasNextPage: false },
+      nodes: [
+        {
+          type: "blocks",
+          issue: { id: movedUuid, identifier: "OTHER-9", state: { type: "started" } },
+        },
+      ],
+    },
+  };
+  await loadLinearSnapshot({
+    request: async ({ query }) =>
+      query.includes("teams(first")
+        ? { data: { teams: { nodes: [{ id: "team", key: "SPL", name: "Splitch" }] } } }
+        : { data: { issues: { pageInfo: { hasNextPage: false }, nodes: [crossIssue] } } },
+    selector: "SPL",
+    cacheFile: crossCache,
+    endpoint,
+    now: () => Date.parse("2026-12-11T12:00:00.000Z"),
+  });
+  await assert.rejects(
+    loadLinearSnapshot({
+      request: async ({ variables }) => {
+        if (variables?.filter) throw new Error(secretMarker);
+        return { data: { issues: { pageInfo: { hasNextPage: false }, nodes: [] } } };
+      },
+      selector: "SPL",
+      cacheFile: crossCache,
+      endpoint,
+      now: () => Date.parse("2026-12-11T12:01:00.000Z"),
+    }),
+    (error) => {
+      assert.match(error.message, /cross-team blocker refresh/);
+      assert.equal(error.message.includes(secretMarker), false);
+      return true;
+    },
+  );
+
+  // 6. Optional cache persistence failure (read-only directory) does not fail snapshot collection.
+  const roDir = path.join(dir, "readonly");
+  mkdirSync(roDir);
+  chmodSync(roDir, 0o555);
+  try {
+    const nonfatal = await loadLinearSnapshot({
+      request: async ({ query }) =>
+        query.includes("teams(first")
+          ? { data: { teams: { nodes: [{ id: "team", key: "SPL", name: "Splitch" }] } } }
+          : {
+              data: {
+                issues: {
+                  pageInfo: { hasNextPage: false },
+                  nodes: [issue({ identifier: "SPL-1" })],
+                },
+              },
+            },
+      selector: "SPL",
+      cacheFile: path.join(roDir, "cache.json"),
+      endpoint,
+    });
+    assert.deepEqual(
+      nonfatal.issues.map((i) => i.issueKey),
+      ["SPL-1"],
+    );
+  } finally {
+    chmodSync(roDir, 0o755);
+  }
 });

@@ -220,6 +220,7 @@ globalThis.fetch = async (url, init) => {
 `,
   );
   const script = path.resolve("skills/ziw-orchestrate/scripts/linear-graphql.mjs");
+  const missingStore = path.join(dir, "missing-store.json");
   const env = {
     ...process.env,
     LINEAR_API_URL: "http://127.0.0.1:8766/linear-api",
@@ -228,7 +229,18 @@ globalThis.fetch = async (url, init) => {
 
   const issueRes = spawnSync(
     process.execPath,
-    ["--import", preload, script, "issue", "SKI-12", "SKI-99", "--comments"],
+    [
+      "--import",
+      preload,
+      script,
+      "issue",
+      "SKI-12",
+      "SKI-99",
+      "SKI-2147483648",
+      "--comments",
+      "--store",
+      missingStore,
+    ],
     { encoding: "utf8", env },
   );
   assert.equal(issueRes.status, 0, issueRes.stderr);
@@ -237,7 +249,7 @@ globalThis.fetch = async (url, init) => {
     issueOut.issues.map((item) => item.identifier),
     ["SKI-12"],
   );
-  assert.deepEqual(issueOut.missing, ["SKI-99"]);
+  assert.deepEqual(issueOut.missing, ["SKI-99", "SKI-2147483648"]);
 
   const listRes = spawnSync(
     process.execPath,
@@ -256,6 +268,8 @@ globalThis.fetch = async (url, init) => {
       "Roadmap",
       "--limit",
       "25",
+      "--store",
+      missingStore,
     ],
     { encoding: "utf8", env },
   );
@@ -267,7 +281,18 @@ globalThis.fetch = async (url, init) => {
 
   const page2Res = spawnSync(
     process.execPath,
-    ["--import", preload, script, "issues", "--team", "SKI", "--after", "cursor-1"],
+    [
+      "--import",
+      preload,
+      script,
+      "issues",
+      "--team",
+      "SKI",
+      "--after",
+      "cursor-1",
+      "--store",
+      missingStore,
+    ],
     { encoding: "utf8", env },
   );
   assert.equal(page2Res.status, 0, page2Res.stderr);
@@ -278,7 +303,7 @@ globalThis.fetch = async (url, init) => {
 
   const allRes = spawnSync(
     process.execPath,
-    ["--import", preload, script, "issues", "--team", "SKI", "--all"],
+    ["--import", preload, script, "issues", "--team", "SKI", "--all", "--store", missingStore],
     { encoding: "utf8", env },
   );
   assert.equal(allRes.status, 0, allRes.stderr);
@@ -292,6 +317,7 @@ globalThis.fetch = async (url, init) => {
   const logged = readFileSync(requestLog, "utf8").trim().split("\n").map(JSON.parse);
   assert.equal(logged.length, 5, "1 batched issue + 1 page1 + 1 --after page2 + 2 --all pages");
   assert.match(logged[0].query, /comments\(first: 50\)/);
+  assert.deepEqual(logged[0].variables.filter.and[1], { number: { in: [12, 99] } });
   assert.deepEqual(logged[1].variables.limit, 25);
   assert.deepEqual(logged[1].variables.filter.and[1], {
     state: { name: { in: ["Todo", "Triage"] } },

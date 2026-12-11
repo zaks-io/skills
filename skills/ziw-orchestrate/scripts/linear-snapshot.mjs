@@ -285,11 +285,13 @@ export async function resolveClosedBlockers(
   }));
 
   const lookupCached = (id, ref) => {
+    const uuidLower = ref?.issueUuid?.toLowerCase();
     const keyUpper = id.toUpperCase();
-    if (lookups.has(keyUpper)) return lookups.get(keyUpper);
-    if (ref?.issueUuid && lookups.has(ref.issueUuid.toLowerCase())) {
-      return lookups.get(ref.issueUuid.toLowerCase());
+    if (uuidLower && lookups.has(uuidLower)) {
+      const byUuid = lookups.get(uuidLower);
+      if (byUuid || !lookups.has(keyUpper)) return byUuid;
     }
+    if (lookups.has(keyUpper)) return lookups.get(keyUpper);
     if (cachedRelations && Object.hasOwn(cachedRelations, keyUpper)) {
       const cached = cachedRelations[keyUpper];
       lookups.set(keyUpper, cached);
@@ -333,8 +335,14 @@ export async function resolveClosedBlockers(
         }
         if (issue.id) lookups.set(String(issue.id).toLowerCase(), issue);
       }
-      for (const keyUpper of pendingByKey.keys()) {
-        if (!lookups.has(keyUpper)) lookups.set(keyUpper, null);
+      for (const [keyUpper, ref] of pendingByKey.entries()) {
+        const uuidLower = ref?.issueUuid?.toLowerCase();
+        const foundByUuid = Boolean(uuidLower && lookups.get(uuidLower));
+        const foundByKey = Boolean(lookups.get(keyUpper));
+        if (!foundByUuid && !foundByKey) {
+          lookups.set(keyUpper, null);
+          if (uuidLower) lookups.set(uuidLower, null);
+        }
       }
     }
 
@@ -511,6 +519,7 @@ const rawMatchesRef = (rawIssue, ref) =>
 async function paginateTeamIssues(request, query, baseVariables) {
   const nodes = [];
   let after = null;
+  const seenCursors = new Set();
   do {
     const body = await request({ query, variables: { ...baseVariables, after } });
     const page = body.data?.issues;
@@ -519,6 +528,12 @@ async function paginateTeamIssues(request, query, baseVariables) {
     after = page.pageInfo?.hasNextPage ? page.pageInfo.endCursor : null;
     if (page.pageInfo?.hasNextPage && !after) {
       throw new Error("Linear issues query reported another page without an end cursor");
+    }
+    if (after) {
+      if (seenCursors.has(after)) {
+        throw new Error("Linear issues query repeated pagination cursor");
+      }
+      seenCursors.add(after);
     }
   } while (after);
   return nodes;
@@ -652,6 +667,7 @@ export async function loadLinearSnapshot({
       request,
       toRefresh,
       LINEAR_BATCH_BLOCKER_STATES_QUERY,
+      { errorPrefix: "cross-team blocker refresh" },
     );
     patchInverseRelationStates(cacheState.openIssues, refreshed);
   };

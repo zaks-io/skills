@@ -1,30 +1,19 @@
 #!/usr/bin/env node
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { lstatSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { isMain, parseCli, runCli } from "./cli.mjs";
+import { assertDistinctCachePath } from "./linear-cache.mjs";
+import { linearCredentialScope } from "./linear-graphql.mjs";
 import { readJson, validatePlannerConfig } from "./planner-input.mjs";
 import { loadPlannerState, recordPlannerState } from "./planner-state.mjs";
 import { collectSnapshot } from "./tick-snapshot.mjs";
 import { planTick } from "./tick-plan.mjs";
 import { enrichActions } from "./action-briefs.mjs";
 
-function defaultBodiesDir(root, stateFile, repo) {
-  const candidate =
-    path.dirname(stateFile) === root
-      ? path.join(root, ".ziw", "bodies")
-      : path.join(path.dirname(stateFile), "bodies");
-  const relative = path.relative(root, candidate);
-  const insideRepo = relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative);
-  if (!insideRepo) return candidate;
-  // Probe a sample file path inside the directory so directory-level ignore
-  // rules like `.ziw/` match while file-only rules like `.ziw/state.json` do not.
-  const check = spawnSync("git", ["check-ignore", "-q", path.join(relative, "PROBE.md")], {
-    cwd: root,
-    stdio: "ignore",
-  });
-  if (check.status === 0) return candidate;
+function fallbackBodiesDir(root, repo) {
   const uid = typeof process.getuid === "function" ? String(process.getuid()) : "default";
   const hash = createHash("sha256")
     .update(uid)
@@ -32,9 +21,45 @@ function defaultBodiesDir(root, stateFile, repo) {
     .update(root)
     .update("\0")
     .update(repo)
+    .update("\0")
+    .update(linearCredentialScope())
     .digest("hex")
     .slice(0, 16);
   return path.join(tmpdir(), `ziw-bodies-${hash}`);
+}
+
+function isUsableDirectoryOrMissing(targetPath) {
+  try {
+    const stat = lstatSync(targetPath);
+    return stat.isDirectory() && !stat.isSymbolicLink();
+  } catch (error) {
+    return error.code === "ENOENT";
+  }
+}
+
+function defaultBodiesDir(root, stateFile, repo) {
+  const candidate =
+    path.dirname(stateFile) === root
+      ? path.join(root, ".ziw", "bodies")
+      : path.join(path.dirname(stateFile), "bodies");
+  if (!isUsableDirectoryOrMissing(candidate)) return fallbackBodiesDir(root, repo);
+  const relative = path.relative(root, candidate);
+  const outsideRepo =
+    relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative);
+  if (outsideRepo) return candidate;
+  // Require both directory-level gitignore coverage and zero tracked files
+  // under the directory so automatic sidecars never modify or stage repo files.
+  const ignored = spawnSync("git", ["check-ignore", "-q", path.join(relative, "PROBE.md")], {
+    cwd: root,
+    stdio: "ignore",
+  });
+  if (ignored.status !== 0) return fallbackBodiesDir(root, repo);
+  const tracked = spawnSync("git", ["ls-files", "--", relative], {
+    cwd: root,
+    encoding: "utf8",
+  });
+  if (tracked.status === 0 && tracked.stdout.trim() === "") return candidate;
+  return fallbackBodiesDir(root, repo);
 }
 
 const usage =
@@ -73,6 +98,10 @@ export async function main(args) {
     config.workerConcurrencyCap = cap;
   }
   const stateFile = path.resolve(root, config.stateFile);
+  const linearCache = values["linear-cache"]
+    ? path.resolve(root, values["linear-cache"])
+    : undefined;
+  assertDistinctCachePath(linearCache, stateFile);
   let state = loadPlannerState({ file: stateFile, repo: config.repo });
   if (values["worker-cap"] != null)
     state = recordPlannerState({
@@ -93,7 +122,7 @@ export async function main(args) {
     linearRouteLabel: config.linearRouteLabel,
     hostedReviewBots: config.hostedReviewBots,
     bodiesDir,
-    linearCache: values["linear-cache"] ? path.resolve(root, values["linear-cache"]) : undefined,
+    linearCache,
     noLinearCache: Boolean(values["no-linear-cache"]),
     state,
   });

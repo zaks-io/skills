@@ -5,6 +5,7 @@ import {
   mkdirSync,
   openSync,
   readFileSync,
+  realpathSync,
   renameSync,
   rmSync,
   writeFileSync,
@@ -22,6 +23,28 @@ const MAX_CACHED_TERMINAL_ISSUES = 200;
 
 const isPlainObject = (value) =>
   Boolean(value) && typeof value === "object" && !Array.isArray(value);
+
+class NonRegularFileError extends Error {}
+
+function canonicalFilePath(filePath) {
+  const resolved = path.resolve(filePath);
+  try {
+    return realpathSync(resolved);
+  } catch {
+    try {
+      return path.join(realpathSync(path.dirname(resolved)), path.basename(resolved));
+    } catch {
+      return resolved;
+    }
+  }
+}
+
+export function assertDistinctCachePath(cacheFile, stateFile) {
+  if (!cacheFile || !stateFile) return;
+  if (canonicalFilePath(cacheFile) === canonicalFilePath(stateFile)) {
+    throw new Error("--linear-cache must not point to the planner state file");
+  }
+}
 
 export function linearCachePath({ endpoint, selector, credentialScope = "", cacheDir = tmpdir() }) {
   const uid = typeof process.getuid === "function" ? String(process.getuid()) : "default";
@@ -63,15 +86,18 @@ export function readLinearCache(cacheFile, { endpoint, selector, credentialScope
     (parsed.credentialScope ?? "") !== credentialScope ||
     !isPlainObject(parsed.team) ||
     typeof parsed.team.id !== "string" ||
-    !parsed.team.id
+    !parsed.team.id ||
+    !isPlainObject(parsed.openIssues) ||
+    (parsed.terminalIssues !== undefined && !isPlainObject(parsed.terminalIssues)) ||
+    (parsed.blockerRelations !== undefined && !isPlainObject(parsed.blockerRelations))
   ) {
     return null;
   }
   return {
     ...parsed,
-    openIssues: isPlainObject(parsed.openIssues) ? parsed.openIssues : {},
-    terminalIssues: isPlainObject(parsed.terminalIssues) ? parsed.terminalIssues : {},
-    blockerRelations: isPlainObject(parsed.blockerRelations) ? parsed.blockerRelations : {},
+    openIssues: parsed.openIssues,
+    terminalIssues: parsed.terminalIssues ?? {},
+    blockerRelations: parsed.blockerRelations ?? {},
   };
 }
 
@@ -83,7 +109,7 @@ function writeFileAtomic(targetPath, content) {
     if (error.code !== "ENOENT") throw error;
   }
   if (existing && (existing.isSymbolicLink() || !existing.isFile())) {
-    throw new Error(`refusing to overwrite non-regular file ${targetPath}`);
+    throw new NonRegularFileError(`refusing to overwrite non-regular file ${targetPath}`);
   }
   const dir = path.dirname(targetPath);
   mkdirSync(dir, { recursive: true });
@@ -102,8 +128,15 @@ function writeFileAtomic(targetPath, content) {
 }
 
 export function writeLinearCache(cacheFile, cache) {
-  if (!cacheFile) return;
-  writeFileAtomic(cacheFile, `${JSON.stringify(cache)}\n`);
+  if (!cacheFile) return false;
+  try {
+    writeFileAtomic(cacheFile, `${JSON.stringify(cache)}\n`);
+    return true;
+  } catch (error) {
+    if (error instanceof NonRegularFileError) throw error;
+    process.stderr.write(`linear-cache: skipped cache write (${error.code ?? "io-error"})\n`);
+    return false;
+  }
 }
 
 export function isTerminalOrArchived(rawIssue) {

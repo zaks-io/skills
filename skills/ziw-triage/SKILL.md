@@ -18,10 +18,9 @@ intake and ready states; include `Backlog` only when requested. Orchestrate's
 
 ## Steps
 
-1. If a sidecar body file is given, read it instead of re-fetching the ticket;
-   otherwise fetch a selected ticket once (`linear-graphql.mjs issue <ID>` when
-   `LINEAR_API_URL` is set). For a queue, run the scoped snapshot with sidecar
-   bodies:
+1. Read any readable sidecar body file instead of re-fetching; otherwise fetch a
+   selected ticket once (following the workflow contract's Linear read rule). For
+   a queue, run the scoped snapshot into a git-ignored directory (such as `.ziw/`):
 
    ```sh
    mkdir -p .ziw
@@ -56,8 +55,10 @@ intake and ready states; include `Backlog` only when requested. Orchestrate's
    to intake. Include the exact missing evidence when technical preparation
    cannot finish.
 
-4. Combine body and evidenced metadata fixes into one update per ticket. Confirm
-   its final `updatedAt` from the update response, or one read if omitted.
+4. Before writing a body edit based on a snapshot, verify the ticket's current
+   `updatedAt` still matches the snapshot (re-read and reconcile if it changed).
+   Combine body and evidenced metadata fixes into one update per ticket, and
+   confirm its final `updatedAt` from the update response (or one read if omitted).
 5. For a queue, refresh its snapshot and run
    `<skill-dir>/../ziw-orchestrate/scripts/linear-dag-start.mjs` on it, or on the
    refreshed tracker JSON array. Report cycles and blockers with an owner.

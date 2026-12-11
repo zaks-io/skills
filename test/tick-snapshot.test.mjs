@@ -1145,4 +1145,105 @@ test("tick.mjs falls back to TMPDIR for default bodies when repo only ignores th
     dispatch.bodyFile.startsWith(fixture.dir),
     "default bodies fall back to TMPDIR when .ziw/bodies is not git-ignored",
   );
+
+  // Reject --linear-cache colliding with --state before touching providers.
+  const colliding = spawnSync(
+    process.execPath,
+    [
+      "--import",
+      fixture.preload,
+      script,
+      "--repo",
+      "zaks-io/skills",
+      "--state",
+      stateFile,
+      "--linear-cache",
+      stateFile,
+    ],
+    { cwd: repoDir, encoding: "utf8", env: fixture.env },
+  );
+  assert.equal(colliding.status, 1);
+  assert.match(colliding.stderr, /must not point to the planner state file/);
+
+  // Reject overflowing --linear-cache-ttl.
+  const badTtl = spawnSync(
+    process.execPath,
+    [
+      "--import",
+      fixture.preload,
+      script,
+      "--repo",
+      "zaks-io/skills",
+      "--linear-cache-ttl",
+      "1e308",
+    ],
+    { cwd: repoDir, encoding: "utf8", env: fixture.env },
+  );
+  assert.equal(badTtl.status, 1);
+  assert.match(badTtl.stderr, /--linear-cache-ttl/);
+
+  // In-repo `..planner/` path, tracked sidecar file, and regular file at `.ziw/bodies` all fall back to TMPDIR.
+  writeFileSync(path.join(repoDir, ".gitignore"), ".ziw/\n", "utf8");
+  writeFileSync(path.join(ziwDir, "bodies"), "blocking regular file", "utf8");
+  const blockedByFile = spawnSync(
+    process.execPath,
+    ["--import", fixture.preload, tick, "--config", "planner.json"],
+    { cwd: repoDir, encoding: "utf8", env: fixture.env },
+  );
+  assert.equal(blockedByFile.status, 0, blockedByFile.stderr);
+  const filePlan = JSON.parse(blockedByFile.stdout);
+  assert.ok(
+    filePlan.actions
+      .find((action) => action.kind === "dispatch")
+      .bodyFile.startsWith(path.join(fixture.dir, "ziw-bodies-")),
+  );
+
+  rmSync(path.join(ziwDir, "bodies"));
+  execFileSync("mkdir", ["-p", path.join(repoDir, "..planner")]);
+  const dotDotState = path.join(repoDir, "..planner", "state.json");
+  writeFileSync(dotDotState, JSON.stringify({ v: 3, repo: "zaks-io/skills" }));
+  writeFileSync(
+    configFile,
+    JSON.stringify({
+      repo: "zaks-io/skills",
+      linearTeam: "SKI",
+      linearRouteLabel: "zaks-io/skills",
+      stateFile: "..planner/state.json",
+      branchPrefix: "codex/",
+    }),
+  );
+  const dotDotTick = spawnSync(
+    process.execPath,
+    ["--import", fixture.preload, tick, "--config", "planner.json"],
+    { cwd: repoDir, encoding: "utf8", env: fixture.env },
+  );
+  assert.equal(dotDotTick.status, 0, dotDotTick.stderr);
+  assert.equal(existsSync(path.join(repoDir, "..planner", "bodies")), false);
+
+  // Tracked file under `.ziw/bodies` forces TMPDIR fallback even though `.ziw/` is ignored.
+  execFileSync("mkdir", ["-p", path.join(ziwDir, "bodies")]);
+  writeFileSync(path.join(ziwDir, "bodies", "SKI-12.md"), "tracked", "utf8");
+  execFileSync("git", ["add", "-f", ".ziw/bodies/SKI-12.md"], { cwd: repoDir });
+  writeFileSync(
+    configFile,
+    JSON.stringify({
+      repo: "zaks-io/skills",
+      linearTeam: "SKI",
+      linearRouteLabel: "zaks-io/skills",
+      stateFile: ".ziw/state.json",
+      branchPrefix: "codex/",
+    }),
+  );
+  const trackedTick = spawnSync(
+    process.execPath,
+    ["--import", fixture.preload, tick, "--config", "planner.json"],
+    { cwd: repoDir, encoding: "utf8", env: fixture.env },
+  );
+  assert.equal(trackedTick.status, 0, trackedTick.stderr);
+  assert.equal(readFileSync(path.join(ziwDir, "bodies", "SKI-12.md"), "utf8"), "tracked");
+  assert.ok(
+    JSON.parse(trackedTick.stdout)
+      .actions.find((action) => action.kind === "dispatch")
+      .bodyFile.startsWith(path.join(fixture.dir, "ziw-bodies-")),
+  );
 });

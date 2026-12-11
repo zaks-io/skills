@@ -210,10 +210,11 @@ files with frontmatter and full descriptions and attaches `bodyFile` to snapshot
 issues and action briefs so workers, triagers, and reviewers read ticket bodies
 from disk when accessible instead of calling tracker `get_issue`.
 
-`linear-graphql.mjs` also provides `issue <ID...> [--comments]` and
+`linear-graphql.mjs` also provides `issue <ID...> [--comments]` (1 request per
+50-reference batch) and
 `issues [--team ...] [--state ...] [--label ...] [--project ...] [--after <cursor>] [--all]`
-subcommands so ad-hoc reads use `$LINEAR_API_URL` (1 GraphQL request per query)
-instead of higher-cost MCP `get_issue`/`list_issues` calls.
+(1 request per page) subcommands so ad-hoc reads use `$LINEAR_API_URL` instead
+of higher-cost MCP `get_issue`/`list_issues` calls.
 
 `reconcileActiveDelivery` in `active-dispatches.mjs` separates delivery
 reservations from live-session capacity. A terminal receipt for a confirmed

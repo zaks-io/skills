@@ -14,8 +14,8 @@ recording command. Terms and authority follow the
 ## Inputs
 
 Read repo config and `docs/agents/workflow/planner.json`. Resolve a named filter
-or project to ticket keys through `linear-graphql.mjs issues --all` when
-`LINEAR_API_URL` is set, or the tracker.
+or project to ticket keys through `linear-graphql.mjs issues --all` (per the
+workflow contract) or the tracker.
 
 ## Start or resume
 

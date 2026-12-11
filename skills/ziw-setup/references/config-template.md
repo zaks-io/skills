@@ -47,7 +47,7 @@ stable values: no secrets, status, or progress.
 
 - Merge method: squash | merge | rebase
 - Hosted reviewer: <name and trigger, or none>
-- Planner state file: <git-ignored path, such as .ziw/state.json>
+- Planner state file: <path inside a git-ignored directory, such as `.ziw/state.json` with `.ziw/` ignored so sidecar bodies stay untracked>
 
 ## Friction
 

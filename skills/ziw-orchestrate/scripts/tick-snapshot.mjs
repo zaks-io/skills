@@ -13,7 +13,7 @@ import {
   linearGraphqlRequest,
   resolveLinearEndpoint,
 } from "./linear-graphql.mjs";
-import { linearCachePath } from "./linear-cache.mjs";
+import { assertDistinctCachePath, linearCachePath } from "./linear-cache.mjs";
 import { loadLinearSnapshot } from "./linear-snapshot.mjs";
 import { localWorktrees } from "./worktree-snapshot.mjs";
 import { isLiveWorker } from "./worker-lifecycle.mjs";
@@ -583,24 +583,29 @@ export function snapshotOptions(values) {
   let linearCacheTtlMs;
   if (values["linear-cache-ttl"] != null) {
     const seconds = Number(values["linear-cache-ttl"]);
-    if (!Number.isInteger(seconds) || seconds < 1) {
+    if (!Number.isSafeInteger(seconds) || seconds < 1 || !Number.isSafeInteger(seconds * 1000)) {
       fail("--linear-cache-ttl must be a positive integer (seconds)");
     }
     linearCacheTtlMs = seconds * 1000;
   }
+  const resolvedStateFile = stateFile ? path.resolve(root, stateFile) : undefined;
+  const resolvedLinearCache = values["linear-cache"]
+    ? path.resolve(root, values["linear-cache"])
+    : undefined;
+  assertDistinctCachePath(resolvedLinearCache, resolvedStateFile);
   return {
     repo,
     linearTeam: values["linear-team"] ?? config.linearTeam,
     linearRouteLabel: values["linear-route-label"] ?? config.linearRouteLabel,
     hostedReviewBots: values["hosted-review-bot"] ?? config.hostedReviewBots,
     bodiesDir: bodiesDirOption ? path.resolve(root, bodiesDirOption) : undefined,
-    linearCache: values["linear-cache"] ? path.resolve(root, values["linear-cache"]) : undefined,
+    linearCache: resolvedLinearCache,
     noLinearCache: Boolean(values["no-linear-cache"]),
     linearCacheTtlMs,
-    state: stateFile
+    state: resolvedStateFile
       ? (() => {
           try {
-            return readPlannerState(path.resolve(root, stateFile), repo);
+            return readPlannerState(resolvedStateFile, repo);
           } catch (error) {
             throw new Error(`--state: ${error.message}`);
           }
