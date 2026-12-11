@@ -175,3 +175,152 @@ test("LINEAR_API_URL keeps sending LINEAR_API_KEY when both are set", async () =
   assert.equal(observed.url, "https://linear.example/graphql");
   assert.equal(observed.init.headers.Authorization, "lin_api_env_for_tests");
 });
+
+test("linear-graphql issue and issues CLI commands batch reads over LINEAR_API_URL in one query each", (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), "ziw-linear-cli-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const preload = path.join(dir, "mock-fetch.mjs");
+  const requestLog = path.join(dir, "requests.jsonl");
+  writeFileSync(
+    preload,
+    `import { appendFileSync } from "node:fs";
+globalThis.fetch = async (url, init) => {
+  const payload = JSON.parse(init.body);
+  appendFileSync(${JSON.stringify(requestLog)}, JSON.stringify({ url, ...payload }) + "\\n");
+  if (payload.variables?.limit != null) {
+    const secondPage = payload.variables.after === "cursor-1";
+    return {
+      ok: true,
+      json: async () => ({
+        data: {
+          issues: {
+            pageInfo: { hasNextPage: !secondPage, endCursor: secondPage ? null : "cursor-1" },
+            nodes: [
+              { id: secondPage ? "u2" : "u1", identifier: secondPage ? "SKI-13" : "SKI-12", title: "Listed" },
+            ],
+          },
+        },
+      }),
+    };
+  }
+  return {
+    ok: true,
+    json: async () => ({
+      data: {
+        issues: {
+          pageInfo: { hasNextPage: false, endCursor: null },
+          nodes: [
+            { id: "u1", identifier: "SKI-12", title: "First", description: "Body 1" },
+          ],
+        },
+      },
+    }),
+  };
+};
+`,
+  );
+  const script = path.resolve("skills/ziw-orchestrate/scripts/linear-graphql.mjs");
+  const missingStore = path.join(dir, "missing-store.json");
+  const env = {
+    ...process.env,
+    LINEAR_API_URL: "http://127.0.0.1:8766/linear-api",
+    LINEAR_API_KEY: "",
+  };
+
+  const issueRes = spawnSync(
+    process.execPath,
+    [
+      "--import",
+      preload,
+      script,
+      "issue",
+      "SKI-12",
+      "SKI-99",
+      "SKI-2147483648",
+      "--comments",
+      "--store",
+      missingStore,
+    ],
+    { encoding: "utf8", env },
+  );
+  assert.equal(issueRes.status, 0, issueRes.stderr);
+  const issueOut = JSON.parse(issueRes.stdout);
+  assert.deepEqual(
+    issueOut.issues.map((item) => item.identifier),
+    ["SKI-12"],
+  );
+  assert.deepEqual(issueOut.missing, ["SKI-99", "SKI-2147483648"]);
+
+  const listRes = spawnSync(
+    process.execPath,
+    [
+      "--import",
+      preload,
+      script,
+      "issues",
+      "--team",
+      "SKI",
+      "--state",
+      "Todo,Triage",
+      "--label",
+      "zaks-io/skills",
+      "--project",
+      "Roadmap",
+      "--limit",
+      "25",
+      "--store",
+      missingStore,
+    ],
+    { encoding: "utf8", env },
+  );
+  assert.equal(listRes.status, 0, listRes.stderr);
+  const listOut = JSON.parse(listRes.stdout);
+  assert.equal(listOut.issues[0].identifier, "SKI-12");
+  assert.equal(listOut.hasNextPage, true);
+  assert.equal(listOut.endCursor, "cursor-1");
+
+  const page2Res = spawnSync(
+    process.execPath,
+    [
+      "--import",
+      preload,
+      script,
+      "issues",
+      "--team",
+      "SKI",
+      "--after",
+      "cursor-1",
+      "--store",
+      missingStore,
+    ],
+    { encoding: "utf8", env },
+  );
+  assert.equal(page2Res.status, 0, page2Res.stderr);
+  assert.deepEqual(
+    JSON.parse(page2Res.stdout).issues.map((item) => item.identifier),
+    ["SKI-13"],
+  );
+
+  const allRes = spawnSync(
+    process.execPath,
+    ["--import", preload, script, "issues", "--team", "SKI", "--all", "--store", missingStore],
+    { encoding: "utf8", env },
+  );
+  assert.equal(allRes.status, 0, allRes.stderr);
+  const allOut = JSON.parse(allRes.stdout);
+  assert.deepEqual(
+    allOut.issues.map((item) => item.identifier),
+    ["SKI-12", "SKI-13"],
+  );
+  assert.equal(allOut.hasNextPage, false);
+
+  const logged = readFileSync(requestLog, "utf8").trim().split("\n").map(JSON.parse);
+  assert.equal(logged.length, 5, "1 batched issue + 1 page1 + 1 --after page2 + 2 --all pages");
+  assert.match(logged[0].query, /comments\(first: 50\)/);
+  assert.deepEqual(logged[0].variables.filter.and[1], { number: { in: [12, 99] } });
+  assert.deepEqual(logged[1].variables.limit, 25);
+  assert.deepEqual(logged[1].variables.filter.and[1], {
+    state: { name: { in: ["Todo", "Triage"] } },
+  });
+  assert.equal(logged[2].variables.after, "cursor-1");
+});

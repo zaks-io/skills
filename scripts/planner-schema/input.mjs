@@ -123,6 +123,7 @@ const snapshotProperties = {
     type: "object",
     properties: {
       skipped: { type: ["string", "null"] },
+      bodiesDir: { type: ["string", "null"] },
       ...Object.fromEntries(
         ["issues", "activeIssues", "issueMetadata"].map((name) => [name, array("issue")]),
       ),

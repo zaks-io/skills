@@ -184,12 +184,41 @@ requested states, or provider `unstarted` work when states are unspecified.
 Default warnings exclude intake and parked work. Metadata supplements identity
 and risk without creating worker reservations.
 
-`loadLinearSnapshot({ issueRefs })` bounds unknown-reference reads to 50.
+`loadLinearSnapshot({ issueRefs })` bounds unknown-reference reads to 50 and
+batches unresolved references into a single `issues(filter: ...)` GraphQL query
+(`linear-batch.mjs`) instead of per-issue `issue(id: ...)` lookups.
+`resolveClosedBlockers` likewise batches duplicate-chain hops per depth and
+scopes resolution to candidate, active, referenced, and direct-blocker issues.
 `tick-snapshot.mjs` gathers receipt, scope, dependency, and PR references from
-the shared state; settled delivery history does not trigger lookups. A confirmed
-`issue: null` preserves the snapshot with `REFERENCED_ISSUE_NOT_FOUND`. Transport,
-GraphQL, or malformed-response failures abort with the referring source path.
-Provider error text is omitted to avoid sensitive values.
+the shared state; settled delivery history does not trigger lookups. Missing
+referenced issues preserve the snapshot with `REFERENCED_ISSUE_NOT_FOUND`.
+Transport, GraphQL, or malformed-response failures abort with the referring
+source path. Provider error text is omitted to avoid sensitive values.
+
+`linear-cache.mjs` stores a per-`(uid, endpoint, credentialScope, selector)` cache
+in `os.tmpdir()` holding the resolved team, open-issue map, bounded same-team
+terminal issue cache, and same-team closed-blocker relations (cached only when
+both the blocker and its duplicate targets belong to the same team, and
+invalidated whenever either changes). Subsequent ticks run a single
+`updatedAt >= cursor` delta query (`includeArchived: true`) and merge updates,
+patching cached `inverseRelations` states and batch-refreshing any cross-team
+blockers (open or terminal) on relevant issues. The delta cursor is anchored to
+`syncStartedMs - 60s` so writes during multi-page scans are never skipped. Full
+refreshes run on cache miss, corrupt cache, `--no-linear-cache`, or after the
+full-refresh TTL (15 minutes default; configurable with `--linear-cache-ttl`),
+settling rare cross-team issue moves or hard deletes. Team resolution stays
+cached for 24 hours. When `--bodies-dir` (or `tick.mjs`'s default git-ignored
+sibling `bodies/` directory, falling back to `os.tmpdir()` if the repo only
+ignores the state file) is enabled, `writeIssueBodies` writes Markdown sidecar
+files with frontmatter and full descriptions and attaches `bodyFile` to snapshot
+issues and action briefs so workers, triagers, and reviewers read ticket bodies
+from disk when accessible instead of calling tracker `get_issue`.
+
+`linear-graphql.mjs` also provides `issue <ID...> [--comments]` (1 request per
+50-reference batch) and
+`issues [--team ...] [--state ...] [--label ...] [--project ...] [--after <cursor>] [--all]`
+(1 request per page) subcommands so ad-hoc reads use `$LINEAR_API_URL` instead
+of higher-cost MCP `get_issue`/`list_issues` calls.
 
 `reconcileActiveDelivery` in `active-dispatches.mjs` separates delivery
 reservations from live-session capacity. A terminal receipt for a confirmed

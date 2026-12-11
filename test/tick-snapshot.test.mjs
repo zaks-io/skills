@@ -160,12 +160,34 @@ process.stdout.write(JSON.stringify({ data: { repository: {
     `import { appendFileSync } from "node:fs";
 const issue = (identifier, id, route = "zaks-io/skills") => ({
   identifier, ...(id ? { id } : {}), title: identifier, priority: 1, estimate: 1,
+  team: { id: "offline-team" },
+  updatedAt: "2026-12-11T10:00:00.000Z",
   url: "https://linear.app/offline/issue/" + identifier,
   state: { name: "Todo", type: "unstarted" },
   labels: { nodes: ["kind-slice", "risk-normal", "ready-for-agent", route].map(name => ({ name })) },
   description: "## Outcome\\nFix issue\\n## In scope\\nFix\\n## Out of scope\\nOther changes\\n## Acceptance criteria\\nWorks\\n## Checks\\npnpm test\\n## Dependencies\\nNone\\n## File footprint\\n\\n- src/candidate/" + identifier + ".ts",
   inverseRelations: { pageInfo: { hasNextPage: false }, nodes: [] }
 });
+const filterMatches = (filter, record) => {
+  if (!filter || !record) return false;
+  if (Array.isArray(filter.or)) return filter.or.some((clause) => filterMatches(clause, record));
+  if (Array.isArray(filter.and)) return filter.and.every((clause) => filterMatches(clause, record));
+  if (filter.id?.in) return Boolean(record.id && filter.id.in.includes(String(record.id).toLowerCase()));
+  if (filter.team?.key?.eq) return String(record.identifier ?? "").split("-")[0].toUpperCase() === filter.team.key.eq.toUpperCase();
+  if (filter.number?.in) return filter.number.in.includes(Number(String(record.identifier ?? "").split("-")[1]));
+  return false;
+};
+const extractIds = (filter) => {
+  if (!filter) return [];
+  if (Array.isArray(filter.or)) return filter.or.flatMap(extractIds);
+  if (filter.id?.in) return filter.id.in;
+  if (Array.isArray(filter.and)) {
+    const team = filter.and.find((clause) => clause.team?.key?.eq)?.team?.key?.eq;
+    const nums = filter.and.find((clause) => clause.number?.in)?.number?.in ?? [];
+    return team ? nums.map((num) => team + "-" + num) : [];
+  }
+  return [];
+};
 globalThis.fetch = async (url, options) => {
   if (url !== "https://api.linear.app/graphql") throw new Error("unexpected offline transport target");
   const { query, variables } = JSON.parse(options.body);
@@ -173,14 +195,21 @@ globalThis.fetch = async (url, options) => {
   if (query.includes("teams(first")) {
     appendFileSync(${JSON.stringify(linearLog)}, JSON.stringify({ type: "teams" }) + "\\n");
     data = { teams: { nodes: [{ id: "offline-team", key: "SKI", name: "Offline" }] } };
-  } else if (query.includes("issue(id:")) {
-    appendFileSync(${JSON.stringify(linearLog)}, JSON.stringify({ type: "lookup", id: variables.id }) + "\\n");
+  } else if (variables?.updatedAfter) {
+    appendFileSync(${JSON.stringify(linearLog)}, JSON.stringify({ type: "delta", updatedAfter: variables.updatedAfter }) + "\\n");
+    data = { issues: { pageInfo: { hasNextPage: false }, nodes: [] } };
+  } else if (variables?.filter) {
+    const ids = extractIds(variables.filter);
+    for (const id of ids) {
+      appendFileSync(${JSON.stringify(linearLog)}, JSON.stringify({ type: "lookup", id }) + "\\n");
+    }
+    appendFileSync(${JSON.stringify(linearLog)}, JSON.stringify({ type: "batchLookup", ids }) + "\\n");
     const issueById = {
       ${JSON.stringify(lookupUuid)}: issue("SKI-12", ${JSON.stringify(lookupUuid)}),
       ${JSON.stringify(outsideUuid)}: issue("SKI-999", ${JSON.stringify(outsideUuid)}, "zaks-io/another-repo"),
       "SKI-11": { ...issue("SKI-11", "cccccccc-dddd-4eee-8fff-aaaaaaaaaaaa"), state: { name: "Done", type: "completed" } }
     };
-    data = { issue: issueById[variables.id] ?? null };
+    data = { issues: { pageInfo: { hasNextPage: false }, nodes: Object.values(issueById).filter((record) => filterMatches(variables.filter, record)) } };
   } else {
     appendFileSync(${JSON.stringify(linearLog)}, JSON.stringify({ type: "issues" }) + "\\n");
     data = { issues: { pageInfo: { hasNextPage: false }, nodes: [issue("SKI-12"), issue("SKI-13")] } };
@@ -196,6 +225,7 @@ globalThis.fetch = async (url, options) => {
     preload,
     env: {
       ...process.env,
+      TMPDIR: dir,
       LINEAR_API_KEY: "offline-fixture-credential",
       LINEAR_API_URL: "https://api.linear.app/graphql",
       PATH: `${dir}${path.delimiter}${process.env.PATH}`,
@@ -929,6 +959,7 @@ syncBuiltinESMExports();`,
       ({
         issueKey,
         ticketUrl,
+        bodyFile,
         title,
         footprint,
         outOfScope,
@@ -943,6 +974,13 @@ syncBuiltinESMExports();`,
   assert.deepEqual(plan.waits, expected.waits);
   assert.deepEqual(plan.holds, expected.holds);
   assert.ok(plan.actions.some((action) => action.record?.argv));
+  const dispatchAction = plan.actions.find((action) => action.kind === "dispatch");
+  assert.ok(dispatchAction.bodyFile, "tick writes sidecar body file by default");
+  assert.match(
+    dispatchAction.brief,
+    new RegExp(dispatchAction.bodyFile.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")),
+  );
+  assert.match(readFileSync(dispatchAction.bodyFile, "utf8"), /## Outcome\nFix issue/);
   const aboveCap = spawnSync(
     process.execPath,
     [tick, "--config", configFile, "--worker-cap", "3"],
@@ -950,4 +988,262 @@ syncBuiltinESMExports();`,
   );
   assert.equal(aboveCap.status, 1);
   assert.match(aboveCap.stderr, /no higher than the configured cap/);
+});
+
+test("tick-snapshot uses incremental disk cache across runs and supports --bodies-dir and --no-linear-cache", (t) => {
+  const fixture = offlineCollector(t);
+  const stateFile = path.join(fixture.dir, "state.json");
+  const bodiesDir = path.join(fixture.dir, "bodies");
+  writeFileSync(
+    stateFile,
+    JSON.stringify({
+      v: 3,
+      repo: "zaks-io/skills",
+      tickets: [
+        { issueKey: "SKI-12", blockedBy: [{ issueKey: "SKI-11", stateType: "completed" }] },
+      ],
+    }),
+  );
+
+  const runCollector = (extraArgs = []) => {
+    const res = spawnSync(
+      process.execPath,
+      [
+        "--import",
+        fixture.preload,
+        script,
+        "--repo",
+        "zaks-io/skills",
+        "--linear-team",
+        "SKI",
+        "--linear-state",
+        "Todo",
+        "--no-local-worktrees",
+        "--state",
+        stateFile,
+        "--bodies-dir",
+        bodiesDir,
+        ...extraArgs,
+      ],
+      { cwd: root, encoding: "utf8", env: fixture.env },
+    );
+    assert.equal(res.status, 0, res.stderr);
+    const parsed = JSON.parse(res.stdout);
+    assert.equal(validateInput(parsed), true, JSON.stringify(validateInput.errors));
+    return parsed;
+  };
+
+  // Run 1: cold cache resolves team, scans open issues, batch-fetches SKI-11, and writes sidecar bodies.
+  const first = runCollector();
+  assert.equal(first.linear.bodiesDir, bodiesDir);
+  assert.equal(first.linear.issues[0].bodyFile, path.join(bodiesDir, "SKI-12.md"));
+  assert.match(readFileSync(path.join(bodiesDir, "SKI-12.md"), "utf8"), /## Outcome\nFix issue/);
+  const callsAfterFirst = readFileSync(fixture.linearLog, "utf8")
+    .trim()
+    .split("\n")
+    .map(JSON.parse);
+  assert.equal(callsAfterFirst.filter((call) => call.type === "teams").length, 1);
+  assert.equal(callsAfterFirst.filter((call) => call.type === "issues").length, 1);
+  assert.equal(callsAfterFirst.filter((call) => call.type === "batchLookup").length, 1);
+
+  // Run 2: warm cache skips teams, runs 1 delta query, and reuses cached same-team terminal SKI-11.
+  const second = runCollector();
+  assert.deepEqual(
+    second.linear.issues.map((item) => item.issueKey),
+    first.linear.issues.map((item) => item.issueKey),
+  );
+  const allCalls = readFileSync(fixture.linearLog, "utf8").trim().split("\n").map(JSON.parse);
+  const secondCalls = allCalls.slice(callsAfterFirst.length);
+  assert.equal(secondCalls.filter((call) => call.type === "teams").length, 0);
+  assert.equal(secondCalls.filter((call) => call.type === "issues").length, 0);
+  assert.equal(secondCalls.filter((call) => call.type === "batchLookup").length, 0);
+  assert.equal(secondCalls.filter((call) => call.type === "delta").length, 1);
+
+  // Run 3: --no-linear-cache forces a fresh team + full scan + lookup.
+  runCollector(["--no-linear-cache"]);
+  const thirdCalls = readFileSync(fixture.linearLog, "utf8")
+    .trim()
+    .split("\n")
+    .map(JSON.parse)
+    .slice(allCalls.length);
+  assert.equal(thirdCalls.filter((call) => call.type === "teams").length, 1);
+  assert.equal(thirdCalls.filter((call) => call.type === "issues").length, 1);
+  assert.equal(thirdCalls.filter((call) => call.type === "delta").length, 0);
+
+  // Run 4: changing LINEAR_API_KEY on the same endpoint and team isolates the cache.
+  const callsBeforeSwitch = readFileSync(fixture.linearLog, "utf8").trim().split("\n").length;
+  const switched = spawnSync(
+    process.execPath,
+    [
+      "--import",
+      fixture.preload,
+      script,
+      "--repo",
+      "zaks-io/skills",
+      "--linear-team",
+      "SKI",
+      "--linear-state",
+      "Todo",
+      "--no-local-worktrees",
+      "--state",
+      stateFile,
+    ],
+    {
+      cwd: root,
+      encoding: "utf8",
+      env: { ...fixture.env, LINEAR_API_KEY: "other-workspace-credential" },
+    },
+  );
+  assert.equal(switched.status, 0, switched.stderr);
+  const switchedCalls = readFileSync(fixture.linearLog, "utf8")
+    .trim()
+    .split("\n")
+    .map(JSON.parse)
+    .slice(callsBeforeSwitch);
+  assert.equal(switchedCalls.filter((call) => call.type === "teams").length, 1);
+  assert.equal(switchedCalls.filter((call) => call.type === "issues").length, 1);
+  assert.equal(switchedCalls.filter((call) => call.type === "delta").length, 0);
+});
+
+test("tick.mjs falls back to TMPDIR for default bodies when repo only ignores the state file", (t) => {
+  const fixture = offlineCollector(t);
+  const repoDir = path.join(fixture.dir, "repo");
+  const ziwDir = path.join(repoDir, ".ziw");
+  const stateFile = path.join(ziwDir, "state.json");
+  const configFile = path.join(repoDir, "planner.json");
+  execFileSync("git", ["init", "-q", repoDir], { encoding: "utf8" });
+  writeFileSync(path.join(repoDir, ".gitignore"), ".ziw/state.json\n", "utf8");
+  execFileSync("mkdir", ["-p", ziwDir]);
+  writeFileSync(stateFile, JSON.stringify({ v: 3, repo: "zaks-io/skills" }));
+  writeFileSync(
+    configFile,
+    JSON.stringify({
+      repo: "zaks-io/skills",
+      linearTeam: "SKI",
+      linearRouteLabel: "zaks-io/skills",
+      stateFile: ".ziw/state.json",
+      branchPrefix: "codex/",
+    }),
+  );
+
+  const tick = path.join(root, "skills/ziw-orchestrate/scripts/tick.mjs");
+  const result = spawnSync(
+    process.execPath,
+    ["--import", fixture.preload, tick, "--config", "planner.json"],
+    { cwd: repoDir, encoding: "utf8", env: fixture.env },
+  );
+  assert.equal(result.status, 0, result.stderr);
+  const plan = JSON.parse(result.stdout);
+  const dispatch = plan.actions.find((action) => action.kind === "dispatch");
+  assert.ok(dispatch?.bodyFile, "dispatch still receives a sidecar body file");
+  assert.equal(
+    existsSync(path.join(ziwDir, "bodies")),
+    false,
+    "unignored .ziw/bodies directory is not created inside the repo",
+  );
+  assert.ok(
+    dispatch.bodyFile.startsWith(fixture.dir),
+    "default bodies fall back to TMPDIR when .ziw/bodies is not git-ignored",
+  );
+
+  // Reject --linear-cache colliding with --state before touching providers.
+  const colliding = spawnSync(
+    process.execPath,
+    [
+      "--import",
+      fixture.preload,
+      script,
+      "--repo",
+      "zaks-io/skills",
+      "--state",
+      stateFile,
+      "--linear-cache",
+      stateFile,
+    ],
+    { cwd: repoDir, encoding: "utf8", env: fixture.env },
+  );
+  assert.equal(colliding.status, 1);
+  assert.match(colliding.stderr, /must not point to the planner state file/);
+
+  // Reject overflowing --linear-cache-ttl.
+  const badTtl = spawnSync(
+    process.execPath,
+    [
+      "--import",
+      fixture.preload,
+      script,
+      "--repo",
+      "zaks-io/skills",
+      "--linear-cache-ttl",
+      "1e308",
+    ],
+    { cwd: repoDir, encoding: "utf8", env: fixture.env },
+  );
+  assert.equal(badTtl.status, 1);
+  assert.match(badTtl.stderr, /--linear-cache-ttl/);
+
+  // In-repo `..planner/` path, tracked sidecar file, and regular file at `.ziw/bodies` all fall back to TMPDIR.
+  writeFileSync(path.join(repoDir, ".gitignore"), ".ziw/\n", "utf8");
+  writeFileSync(path.join(ziwDir, "bodies"), "blocking regular file", "utf8");
+  const blockedByFile = spawnSync(
+    process.execPath,
+    ["--import", fixture.preload, tick, "--config", "planner.json"],
+    { cwd: repoDir, encoding: "utf8", env: fixture.env },
+  );
+  assert.equal(blockedByFile.status, 0, blockedByFile.stderr);
+  const filePlan = JSON.parse(blockedByFile.stdout);
+  assert.ok(
+    filePlan.actions
+      .find((action) => action.kind === "dispatch")
+      .bodyFile.startsWith(path.join(fixture.dir, "ziw-bodies-")),
+  );
+
+  rmSync(path.join(ziwDir, "bodies"));
+  execFileSync("mkdir", ["-p", path.join(repoDir, "..planner")]);
+  const dotDotState = path.join(repoDir, "..planner", "state.json");
+  writeFileSync(dotDotState, JSON.stringify({ v: 3, repo: "zaks-io/skills" }));
+  writeFileSync(
+    configFile,
+    JSON.stringify({
+      repo: "zaks-io/skills",
+      linearTeam: "SKI",
+      linearRouteLabel: "zaks-io/skills",
+      stateFile: "..planner/state.json",
+      branchPrefix: "codex/",
+    }),
+  );
+  const dotDotTick = spawnSync(
+    process.execPath,
+    ["--import", fixture.preload, tick, "--config", "planner.json"],
+    { cwd: repoDir, encoding: "utf8", env: fixture.env },
+  );
+  assert.equal(dotDotTick.status, 0, dotDotTick.stderr);
+  assert.equal(existsSync(path.join(repoDir, "..planner", "bodies")), false);
+
+  // Tracked file under `.ziw/bodies` forces TMPDIR fallback even though `.ziw/` is ignored.
+  execFileSync("mkdir", ["-p", path.join(ziwDir, "bodies")]);
+  writeFileSync(path.join(ziwDir, "bodies", "SKI-12.md"), "tracked", "utf8");
+  execFileSync("git", ["add", "-f", ".ziw/bodies/SKI-12.md"], { cwd: repoDir });
+  writeFileSync(
+    configFile,
+    JSON.stringify({
+      repo: "zaks-io/skills",
+      linearTeam: "SKI",
+      linearRouteLabel: "zaks-io/skills",
+      stateFile: ".ziw/state.json",
+      branchPrefix: "codex/",
+    }),
+  );
+  const trackedTick = spawnSync(
+    process.execPath,
+    ["--import", fixture.preload, tick, "--config", "planner.json"],
+    { cwd: repoDir, encoding: "utf8", env: fixture.env },
+  );
+  assert.equal(trackedTick.status, 0, trackedTick.stderr);
+  assert.equal(readFileSync(path.join(ziwDir, "bodies", "SKI-12.md"), "utf8"), "tracked");
+  assert.ok(
+    JSON.parse(trackedTick.stdout)
+      .actions.find((action) => action.kind === "dispatch")
+      .bodyFile.startsWith(path.join(fixture.dir, "ziw-bodies-")),
+  );
 });

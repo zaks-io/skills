@@ -386,3 +386,40 @@ for (const configured of [false, true]) {
     assert.ok(explicit.actions.every((action) => action.targetState === "Explicit destination"));
   });
 }
+
+test("enriched prepare, dispatch, and review actions propagate sidecar bodyFile into briefs", () => {
+  const bodyFile = "/repo/.ziw/bodies/EXA-1.md";
+  const withBody = { ...issue, bodyFile };
+  const snapshot = {
+    v: 3,
+    repo,
+    baseline: { branch: "main" },
+    linear: { issues: [withBody] },
+    prs: [
+      {
+        number: 42,
+        issueKey: "EXA-1",
+        url: "https://github.com/example/app/pull/42",
+        headSha: "h1",
+        baseRefName: "main",
+      },
+    ],
+  };
+  const state = { v: 3, repo };
+  const config = { stateFile: ".ziw/state.json", branchPrefix: "codex/" };
+  const enriched = enrichActions(
+    {
+      repo,
+      actions: [
+        { kind: "prepare-ticket", target: "ticket:EXA-1", missingSections: ["checks"] },
+        { kind: "dispatch", target: "ticket:EXA-1", footprint: ["src/search.ts"] },
+        { kind: "request-review", target: "pr:42", reviewDiffFingerprint: "patch-id:fp1" },
+      ],
+    },
+    { snapshot, state, config },
+  );
+  for (const action of enriched.actions) {
+    assert.equal(action.bodyFile, bodyFile, action.kind);
+    assert.ok(action.brief.includes(bodyFile), action.kind);
+  }
+});
