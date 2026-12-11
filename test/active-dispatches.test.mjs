@@ -458,6 +458,8 @@ for (const association of [
       {
         ...pr,
         independentReviewCount: 1,
+        authorFamily: "openai",
+        reviewerFamily: "anthropic",
         open: true,
         draft: false,
         reviewEvidenceCurrent: true,

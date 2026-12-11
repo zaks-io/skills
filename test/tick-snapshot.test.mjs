@@ -162,7 +162,7 @@ const issue = (identifier, id, route = "zaks-io/skills") => ({
   identifier, ...(id ? { id } : {}), title: identifier, priority: 1, estimate: 1,
   url: "https://linear.app/offline/issue/" + identifier,
   state: { name: "Todo", type: "unstarted" },
-  labels: { nodes: ["kind-slice", "ready-for-agent", route].map(name => ({ name })) },
+  labels: { nodes: ["kind-slice", "risk-normal", "ready-for-agent", route].map(name => ({ name })) },
   description: "## Outcome\\nFix issue\\n## In scope\\nFix\\n## Out of scope\\nOther changes\\n## Acceptance criteria\\nWorks\\n## Checks\\npnpm test\\n## Dependencies\\nNone\\n## File footprint\\n\\n- src/candidate/" + identifier + ".ts",
   inverseRelations: { pageInfo: { hasNextPage: false }, nodes: [] }
 });

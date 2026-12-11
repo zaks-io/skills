@@ -127,6 +127,7 @@ export const needsPreparation = (node) =>
   !node?.startableKind ||
   !node.ready ||
   !node.startableState ||
+  !node.riskAssessed ||
   node.missingSections?.length > 0 ||
   !node.footprint.length ||
   (node.requiresEstimate && !node.hasEstimate);

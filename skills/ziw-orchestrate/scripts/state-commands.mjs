@@ -140,6 +140,8 @@ export function commandObservation(command, values, positionals, state) {
           reviewedDiffFingerprint: request?.reviewDiffFingerprint,
           reviewVerdict: values.verdict,
           independentReviewCount: positive(values.count, "--count"),
+          authorFamily: values["author-family"],
+          reviewerFamily: values["reviewer-family"],
         },
       },
     };

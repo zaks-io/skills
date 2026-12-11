@@ -21,6 +21,7 @@ import { linearDispatchScope, restrictLinearDag } from "./dispatch-scope.mjs";
 import {
   activeDeliveryFootprint,
   capacityDecision,
+  crossFamilyReview,
   currentReviewStatus,
   diffCoverage,
   dispatchSelectionDecision,
@@ -33,6 +34,7 @@ import {
   reviewEvidenceDecision,
   reviewVerdictKind,
   riskTier,
+  UNASSESSED_RISK,
 } from "./workflow-contract.mjs";
 
 const normalize = (value) =>
@@ -143,6 +145,7 @@ export const evidenceForPr = (state, pr, config) => {
       ? {
           hasReviewEvidence: true,
           independentReviewCount: currentApprovals.length,
+          humanApproval: true,
           reviewEvidenceCurrent: true,
           reviewedHeadSha: pr.headSha,
           reviewedDiffFingerprint: currentFingerprint,
@@ -197,16 +200,19 @@ export const hostedReviewForPr = (state, pr, config) => {
       COMPLETED_REVIEW_STATES.has(normalize(review.state)) &&
       reviewCoversPr(review, currentFingerprint, pr),
   );
+  // A live hosted review of the current diff overrides saved pending or skipped state.
   return {
+    ...record,
+    ...(record.skipped == null ? {} : { hostedReviewSkipped: record.skipped }),
     ...(complete
       ? {
           hostedReviewComplete: true,
+          hostedReviewPending: false,
+          hostedReviewSkipped: false,
           hostedReviewDiffFingerprint: currentFingerprint,
           hostedReviewHeadSha: pr.headSha,
         }
       : {}),
-    ...record,
-    ...(record.skipped == null ? {} : { hostedReviewSkipped: record.skipped }),
   };
 };
 
@@ -217,7 +223,9 @@ const hostedReviewRequirement = (sources, reviewState, config) => {
     .flatMap((source) => [source.required, source.hostedReviewRequired])
     .filter((value) => value != null);
   const tiers =
-    config.hostedReviewRiskTiers === undefined ? ["high"] : toArray(config.hostedReviewRiskTiers);
+    config.hostedReviewRiskTiers === undefined
+      ? ["medium", "high"]
+      : toArray(config.hostedReviewRiskTiers);
   const tierRequired = tiers.map(normalize).includes(riskTier(reviewState, config));
   if (aliases.length === 0 && !tierRequired) return {};
   const required = tierRequired || aliases.includes(true);
@@ -269,8 +277,8 @@ const humanMergeDecisionForPr = (state, config, pr) => ({
   ...humanMergePrLabelDecision(reviewContextForPr(state, config, pr).reviewState, config),
 });
 
-const hostedReviewDecisionForPr = (state, config, pr) => {
-  const { hostedReview } = reviewContextForPr(state, config, pr);
+const hostedReviewDecisionForPr = (state, config, pr, overrides = {}) => {
+  const hostedReview = { ...reviewContextForPr(state, config, pr).hostedReview, ...overrides };
   if (!hostedReview.required) return null;
   return {
     pr: pr.number,
@@ -280,6 +288,65 @@ const hostedReviewDecisionForPr = (state, config, pr) => {
       config,
     ),
   };
+};
+
+// Request, resolve, or wait for the hosted reviewer on this diff.
+const hostedReviewStep = (state, config, pr, overrides) => {
+  const target = targetForPr(pr);
+  const hostedDecision = hostedReviewDecisionForPr(state, config, pr, overrides);
+  if (hostedDecision?.action === "REQUEST_PR_REVIEW") {
+    return {
+      bucket: "actions",
+      value: {
+        target,
+        kind: "request-hosted-review",
+        owner: "orchestrator",
+        reason: "HOSTED_REVIEW_REQUIRED",
+        idempotencyKey: `hosted-review:${pr.number}:${
+          reviewDiffFingerprintForPr(state, pr) ?? pr.headSha
+        }`,
+      },
+    };
+  }
+  if (hostedDecision?.action === "RESOLVE_AUTO_REVIEW_STATE") {
+    return {
+      bucket: "actions",
+      value: {
+        target,
+        kind: "resolve-hosted-review-mode",
+        owner: "orchestrator",
+        reason: "HOSTED_REVIEW_MODE_UNKNOWN",
+      },
+    };
+  }
+  return {
+    bucket: "waits",
+    value: { target, signal: "hosted-review", reason: "HOSTED_REVIEW_PENDING" },
+  };
+};
+
+// A hosted reviewer's changes request on an older diff keeps blocking merge
+// until that reviewer reviews again; pushing fixes does not clear it.
+const staleHostedChangesRequest = (state, pr, config) => {
+  const bots = hostedReviewBots(config);
+  const fingerprint = reviewDiffFingerprintForPr(state, pr);
+  const requests = Object.entries(pr.latestReviews ?? {}).filter(
+    ([, review]) => normalize(review.state) === "changes_requested",
+  );
+  return (
+    requests.length > 0 &&
+    requests.every(
+      ([login, review]) =>
+        review.authorType === "Bot" &&
+        bots.has(normalizeLogin(login)) &&
+        diffCoverage(
+          review.reviewDiffFingerprint,
+          review.headSha ?? review.commitSha,
+          fingerprint,
+          pr.headSha,
+        ) === false,
+    )
+  );
 };
 
 const targetForPr = (pr) => `pr:${pr.number}`;
@@ -352,6 +419,8 @@ const prDisposition = (state, config, pr, issues) => {
     };
   }
   if (normalize(pr.reviewDecision) === "changes_requested") {
+    if (Number(pr.unresolvedThreads ?? 0) === 0 && staleHostedChangesRequest(state, pr, config))
+      return hostedReviewStep(state, config, pr, { required: true, hostedReviewComplete: false });
     return {
       bucket: "actions",
       value: { target, kind: "route-review-fix", owner, reason: "CHANGES_REQUESTED" },
@@ -405,7 +474,9 @@ const prDisposition = (state, config, pr, issues) => {
   // reviewed by the required hosted reviewer instead of a second local pass.
   const explicitEvidence = (state.reviewEvidenceByPr ?? {})[pr.number];
   const hostedReviewsDelta =
-    !facts.draft && facts.hostedReviewBlocked && reviewVerdictKind(explicitEvidence) === "clean";
+    facts.hostedReviewBlocked &&
+    reviewVerdictKind(explicitEvidence) === "clean" &&
+    crossFamilyReview(explicitEvidence);
   // Known scope drift is fixed before review, readiness, or hosted review.
   if (review.status === "blocking" || facts.scopeMismatch) {
     return {
@@ -450,43 +521,12 @@ const prDisposition = (state, config, pr, issues) => {
       },
     };
   }
+  // Hosted review finishes before the PR leaves draft.
+  if (facts.hostedReviewBlocked) return hostedReviewStep(state, config, pr);
   if (facts.draft) {
     return {
       bucket: "actions",
       value: { target, kind: "mark-ready", owner: "orchestrator", reason: "REVIEW_CLEAN" },
-    };
-  }
-
-  if (facts.hostedReviewBlocked) {
-    const hostedDecision = hostedReviewDecisionForPr(state, config, pr);
-    if (hostedDecision?.action === "REQUEST_PR_REVIEW") {
-      return {
-        bucket: "actions",
-        value: {
-          target,
-          kind: "request-hosted-review",
-          owner: "orchestrator",
-          reason: "HOSTED_REVIEW_REQUIRED",
-          idempotencyKey: `hosted-review:${pr.number}:${
-            reviewDiffFingerprintForPr(state, pr) ?? pr.headSha
-          }`,
-        },
-      };
-    }
-    if (hostedDecision?.action === "RESOLVE_AUTO_REVIEW_STATE") {
-      return {
-        bucket: "actions",
-        value: {
-          target,
-          kind: "resolve-hosted-review-mode",
-          owner: "orchestrator",
-          reason: "HOSTED_REVIEW_MODE_UNKNOWN",
-        },
-      };
-    }
-    return {
-      bucket: "waits",
-      value: { target, signal: "hosted-review", reason: "HOSTED_REVIEW_PENDING" },
     };
   }
   const decision = mergeEligibilityDecision(reviewState, config);
@@ -525,6 +565,8 @@ const prDisposition = (state, config, pr, issues) => {
       },
     };
   }
+  if (decision.tier === UNASSESSED_RISK)
+    return { bucket: "holds", value: { target, owner: "ziw-triage", reason: "RISK_UNASSESSED" } };
   return { bucket: "holds", value: { target, reason: "MERGE_HELD" } };
 };
 

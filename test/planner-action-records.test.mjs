@@ -15,7 +15,7 @@ const issue = {
   url: "https://linear.app/example/issue/EXA-1/search",
   state: "In Review",
   stateType: "started",
-  labels: ["kind-slice", "ready-for-agent"],
+  labels: ["kind-slice", "risk-normal", "ready-for-agent"],
   footprint: ["src/search.ts"],
   updatedAt: "2026-11-01T00:00:00Z",
 };
@@ -48,7 +48,7 @@ test("a preparation action exposes its gaps and supplies a usable typed record c
     stateType: "backlog",
     missingSections: ["checks"],
     footprint: [],
-    labels: ["kind-slice", "needs-info"],
+    labels: ["kind-slice", "risk-normal", "needs-info"],
   });
   const action = f.plan.actions.find((action) => action.kind === "prepare-ticket");
   assert.match(action.brief, /checks/);
@@ -115,7 +115,12 @@ test("a human handoff records its PR and linked ticket for the next collector", 
 });
 
 test("a closed PR with terminal tickets records settlement and resumes without another action", (t) => {
-  const done = { ...issue, state: "Done", stateType: "completed", labels: ["kind-slice"] };
+  const done = {
+    ...issue,
+    state: "Done",
+    stateType: "completed",
+    labels: ["kind-slice", "risk-normal"],
+  };
   const prs = [
     { number: 42, issueKey: "EXA-1", state: "closed", open: false, merged: false, headSha: "h1" },
   ];

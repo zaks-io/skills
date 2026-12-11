@@ -20,6 +20,8 @@ const evidence = {
   reviewedDiffFingerprint: "patch-id:fp1",
   reviewVerdict: "APPROVE",
   independentReviewCount: 1,
+  authorFamily: "openai",
+  reviewerFamily: "anthropic",
 };
 
 function fixture(t, initial = {}) {
@@ -103,9 +105,11 @@ test("old launch replay cannot replace a pending review of a newer diff", (t) =>
 });
 
 test("legacy review aliases retain unrelated pending reviews and approvals", (t) => {
+  const { authorFamily, reviewerFamily, ...legacyEvidence } = evidence;
+  assert.ok(authorFamily && reviewerFamily);
   const { save, read, plan } = fixture(t, {
     reviewRequestByPr: { 99: { ...request, sessionId: "R99" } },
-    reviewEvidence: { 98: { ...evidence, sessionId: "R98" } },
+    reviewEvidence: { 98: { ...legacyEvidence, sessionId: "R98" } },
   });
   const before = plan();
   save({ reviewRequestsByPr: { 42: request } });

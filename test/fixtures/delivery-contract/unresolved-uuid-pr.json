@@ -12,7 +12,7 @@
           "identifier": "ZAK-12",
           "state": "Todo",
           "stateType": "unstarted",
-          "labels": ["kind-slice", "ready-for-agent", "example/repo"],
+          "labels": ["kind-slice", "risk-normal", "ready-for-agent", "example/repo"],
           "footprint": ["src/entries.ts"]
         }
       ]

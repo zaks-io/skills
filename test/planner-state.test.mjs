@@ -38,6 +38,8 @@ const evidence = {
   reviewedDiffFingerprint: "patch-id:fp1",
   reviewVerdict: "APPROVE",
   independentReviewCount: 1,
+  authorFamily: "openai",
+  reviewerFamily: "anthropic",
 };
 
 function fixture(t) {
@@ -283,4 +285,18 @@ test("CLI accepts stdin, works through a symlink, and does not print invalid inp
   const help = spawnSync(process.execPath, [script, "--help"], { encoding: "utf8" });
   assert.equal(help.status, 0, help.stderr);
   assert.match(help.stdout, /Usage:/);
+});
+
+test("a review result must name the author and reviewer model families", (t) => {
+  const { save, read } = fixture(t);
+  save({ reviewRequestsByPr: { 42: request } });
+  const { authorFamily, reviewerFamily, ...withoutFamilies } = evidence;
+  assert.ok(authorFamily && reviewerFamily);
+  for (const partial of [withoutFamilies, { ...withoutFamilies, authorFamily }]) {
+    assert.throws(
+      () => save({ reviewEvidenceByPr: { 42: partial } }),
+      /authorFamily, and reviewerFamily/,
+    );
+  }
+  assert.equal(read().reviewRequestsByPr[42].status, "running");
 });

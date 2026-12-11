@@ -29,6 +29,7 @@ function plan({ linear = { issues: [] }, prs = [], state = {}, config = {} } = {
 const reviewedPr = {
   number: 2,
   state: "open",
+  labels: ["risk-low"],
   headSha: "new-head",
   reviewDiffFingerprint: "same-diff",
   changedFiles: 1,
@@ -88,7 +89,7 @@ test("an explicit completed clean review remains reusable after a rebase", () =>
 const readyIssue = (identifier, extra = {}) => ({
   identifier,
   state: "Todo",
-  labels: ["kind-slice", "ready-for-agent", "example/repo"],
+  labels: ["kind-slice", "risk-normal", "ready-for-agent", "example/repo"],
   footprint: [`src/${identifier}.ts`],
   ...extra,
 });
@@ -235,7 +236,9 @@ test("explicit ticket sets cannot bypass repository or requested delivery scope"
       issues: [
         readyIssue("TEST-1"),
         readyIssue("TEST-2"),
-        readyIssue("TEST-3", { labels: ["kind-slice", "ready-for-agent", "example/other"] }),
+        readyIssue("TEST-3", {
+          labels: ["kind-slice", "risk-normal", "ready-for-agent", "example/other"],
+        }),
       ],
     },
     state: {

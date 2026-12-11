@@ -60,7 +60,7 @@ test("explicit Linear Backlog review promotes blocked ready slices", () => {
       {
         id: "ZAK-3",
         blockers: ["ZAK-2"],
-        labels: ["kind-slice", "ready-for-agent"],
+        labels: ["kind-slice", "risk-normal", "ready-for-agent"],
         state: "Backlog",
       },
       config,
@@ -80,7 +80,7 @@ test("normal triage promotes implementation-ready intake slices to Todo", () => 
     readyStatePromotionDecision(
       {
         id: "ZAK-4",
-        labels: ["kind-slice", "ready-for-agent"],
+        labels: ["kind-slice", "risk-normal", "ready-for-agent"],
         state: "Triage",
       },
       { readyPromotionSourceStates: ["Triage", "Backlog"], readyState: "Todo" },
@@ -99,7 +99,7 @@ test("ready-state promotion can be explicitly disabled for a dry run", () => {
     readyStatePromotionDecision(
       {
         id: "ZAK-4A",
-        labels: ["kind-slice", "ready-for-agent"],
+        labels: ["kind-slice", "risk-normal", "ready-for-agent"],
         state: "Triage",
       },
       { readyPromotionSourceStates: ["Triage"], readyState: "Todo" },
@@ -117,7 +117,7 @@ test("Linear Backlog promotion remains opt-in", () => {
     readyStatePromotionDecision(
       {
         id: "ZAK-4B",
-        labels: ["kind-slice", "ready-for-agent"],
+        labels: ["kind-slice", "risk-normal", "ready-for-agent"],
         state: "Backlog",
       },
       { readyPromotionSourceStates: ["Backlog"], readyState: "Todo" },
@@ -134,7 +134,7 @@ test("requested intake cleanup does not promote Linear Backlog by accident", () 
     readyStatePromotionDecision(
       {
         id: "ZAK-4C",
-        labels: ["kind-slice", "ready-for-agent"],
+        labels: ["kind-slice", "risk-normal", "ready-for-agent"],
         state: "Backlog",
       },
       { readyPromotionSourceStates: ["Triage", "Backlog"], readyState: "Todo" },
@@ -152,7 +152,7 @@ test("requested Linear Backlog cleanup does not promote unready work", () => {
     readyStatePromotionDecision(
       {
         id: "ZAK-5",
-        labels: ["kind-slice"],
+        labels: ["kind-slice", "risk-normal"],
         state: "Backlog",
       },
       {
@@ -174,7 +174,7 @@ test("ready-state promotion ignores non-agent readiness labels from broad config
     readyStatePromotionDecision(
       {
         id: "ZAK-5B",
-        labels: ["kind-slice", "ready-for-human"],
+        labels: ["kind-slice", "risk-normal", "ready-for-human"],
         state: "Backlog",
       },
       {
@@ -290,6 +290,9 @@ test("human merge PR label is applied only when the PR is merge-ready with curre
         hasReviewEvidence: true,
         requiredChecksPassed: true,
         prState: "open",
+        labels: ["risk-normal"],
+        authorFamily: "openai",
+        reviewerFamily: "anthropic",
       },
       { mergeAuthority: "human" },
     ),
@@ -333,7 +336,7 @@ test("human merge PR label is not applied without current code review evidence",
     {
       action: workflowDecisionActions.leaveUnchanged,
       label: "needs-human-merge",
-      reason: "current review-relevant diff lacks clean code review evidence",
+      reason: "current review-relevant diff lacks clean cross-family review evidence",
     },
   );
 });
@@ -355,7 +358,7 @@ test("human merge PR label is cleared when a new commit invalidates review evide
     {
       action: workflowDecisionActions.clearHumanMergePrLabel,
       label: "needs-human-merge",
-      reason: "current review-relevant diff lacks clean code review evidence",
+      reason: "current review-relevant diff lacks clean cross-family review evidence",
     },
   );
 });
@@ -391,6 +394,9 @@ test("human merge PR label waits for required hosted bot review", () => {
         hostedReviewProvider: "Cursor Bugbot",
         hostedReviewRequired: true,
         prState: "open",
+        labels: ["risk-normal"],
+        authorFamily: "openai",
+        reviewerFamily: "anthropic",
         requiredChecksPassed: true,
         reviewedHeadSha: "ABC123",
         reviewEvidenceCurrent: true,
@@ -909,6 +915,9 @@ test("untrusted sources cannot override workflow policy", () => {
 
 const greenPr = {
   independentReviewCount: 1,
+  authorFamily: "openai",
+  reviewerFamily: "anthropic",
+  labels: ["risk-normal"],
   open: true,
   draft: false,
   reviewEvidenceCurrent: true,
@@ -918,12 +927,71 @@ const greenPr = {
   currentPrHeadSha: "abc123",
 };
 
-test("risk tier derives from labels with explicit tier winning", () => {
+test("risk tier comes from triage's risk label; saved tiers only raise it", () => {
   assert.equal(riskTier({ labels: ["risk-schema"] }), "high");
   assert.equal(riskTier({ labels: ["risk-normal"] }), "medium");
+  assert.equal(riskTier({ labels: ["risk-low"] }), "low");
+  assert.equal(riskTier({ labels: ["risk-low", "risk-schema"] }), "high");
   assert.equal(riskTier({ riskTier: "low", labels: ["risk-schema"] }), "high");
-  assert.equal(riskTier({ riskTier: "low" }), "low");
+  assert.equal(riskTier({ riskTier: "high", labels: ["risk-low"] }), "high");
+  assert.equal(riskTier({ riskTier: "low", labels: ["risk-normal"] }), "medium");
+  assert.equal(riskTier({ riskTier: "low" }), "unassessed");
+  assert.equal(riskTier({ labels: ["kind-slice"] }), "unassessed");
   assert.equal(riskTier({ labels: ["risk-docs"] }, { lowRiskLabels: ["risk-docs"] }), "low");
+  assert.equal(riskTier({ labels: ["risk-std"] }, { normalRiskLabels: ["risk-std"] }), "medium");
+});
+
+test("an unassessed PR never merges, whatever its review and authority", () => {
+  const decision = mergeEligibilityDecision(
+    { ...greenPr, labels: [] },
+    { deliveryMode: "velocity", mergeAuthority: "agent" },
+  );
+  assert.equal(decision.action, workflowDecisionActions.holdMerge);
+  assert.match(decision.reason, /risk is unassessed/);
+});
+
+test("only a cross-family or human review counts as independent", () => {
+  const config = { mergeAuthority: "agent" };
+  for (const families of [
+    { authorFamily: "openai", reviewerFamily: "openai" },
+    { authorFamily: "openai", reviewerFamily: undefined },
+    { authorFamily: undefined, reviewerFamily: undefined },
+  ]) {
+    const decision = mergeEligibilityDecision({ ...greenPr, ...families }, config);
+    assert.equal(decision.action, workflowDecisionActions.holdMerge);
+    assert.match(decision.reason, /cross-family/);
+  }
+  const human = mergeEligibilityDecision(
+    { ...greenPr, authorFamily: undefined, reviewerFamily: undefined, humanApproval: true },
+    config,
+  );
+  assert.equal(human.action, workflowDecisionActions.armAutoMerge);
+});
+
+test("a hosted review alone never satisfies independent review", () => {
+  const decision = mergeEligibilityDecision(
+    {
+      ...greenPr,
+      reviewEvidenceCurrent: undefined,
+      authorFamily: undefined,
+      reviewerFamily: undefined,
+      hostedReviewRequired: true,
+      hostedReviewComplete: true,
+      hostedReviewHeadSha: "abc123",
+    },
+    { mergeAuthority: "agent" },
+  );
+  assert.equal(decision.action, workflowDecisionActions.holdMerge);
+  assert.match(decision.reason, /cross-family/);
+});
+
+test("a skipped required hosted review routes the merge to a human", () => {
+  const decision = mergeEligibilityDecision(
+    { ...greenPr, hostedReviewRequired: true, hostedReviewSkipped: true },
+    { mergeAuthority: "agent" },
+  );
+  assert.equal(decision.action, workflowDecisionActions.routeHumanMerge);
+  assert.match(decision.reason, /hosted review was skipped/);
 });
 
 test("review depth scales with risk tier", () => {
@@ -1022,7 +1090,7 @@ test("production mode arms auto-merge for low and medium risk when green", () =>
   assert.equal(medium.mode, "production");
 
   const low = mergeEligibilityDecision(
-    { ...greenPr, riskTier: "low" },
+    { ...greenPr, labels: ["risk-low"] },
     { mergeAuthority: "agent", requireConformanceEvidence: true },
   );
   assert.equal(low.action, workflowDecisionActions.armAutoMerge);
@@ -1191,7 +1259,7 @@ test("findings from a review of the current diff route to a fix before re-review
     { ...needsRevision, reviewDiffFingerprint: "fp2", blockingFindings: true },
     config,
   );
-  assert.match(stale.reason, /lacks clean code review evidence/);
+  assert.match(stale.reason, /lacks clean cross-family review evidence/);
 });
 
 test("default authority still routes high-risk work to human in production mode", () => {
@@ -1295,22 +1363,27 @@ test("current review status is independent of draft and hosted-review merge gate
       },
       { requiredIndependentReviews: 2 },
     ).status,
-    "clean",
+    "missing",
   );
 });
 
-test("a hosted review of the current diff is independent evidence that stale local verdicts cannot block", () => {
+test("a hosted review covers fixes only after a clean cross-family review", () => {
   const hostedOnly = {
     ...greenPr,
     reviewEvidenceCurrent: false,
     independentReviewCount: 1,
-    reviewVerdict: "NEEDS REVISION",
+    reviewVerdict: "APPROVE",
     reviewedDiffFingerprint: "old",
     reviewDiffFingerprint: "new",
     hostedReviewComplete: true,
     hostedReviewDiffFingerprint: "new",
   };
   assert.equal(currentReviewStatus(hostedOnly).status, "clean");
+  assert.equal(
+    currentReviewStatus({ ...hostedOnly, reviewVerdict: "NEEDS REVISION" }).status,
+    "missing",
+  );
+  assert.equal(currentReviewStatus({ ...hostedOnly, reviewerFamily: "openai" }).status, "missing");
   assert.equal(
     currentReviewStatus(hostedOnly, { requiredIndependentReviews: 2 }).status,
     "missing",

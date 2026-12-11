@@ -14,7 +14,7 @@ const issue = (reference = { issueKey: "ZAK-12", issueUuid: uuid }, extra = {}) 
   ...reference,
   state: "Todo",
   stateType: "unstarted",
-  labels: ["kind-slice", "ready-for-agent", "example/repo"],
+  labels: ["kind-slice", "risk-normal", "ready-for-agent", "example/repo"],
   footprint: ["src/candidate.ts"],
   ...extra,
 });

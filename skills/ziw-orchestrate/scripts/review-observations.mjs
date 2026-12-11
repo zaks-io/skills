@@ -72,6 +72,8 @@ export function recordReviewResult(state, pr, evidence) {
     "reviewVerdict",
     "independentReviewCount",
     "blockingFindings",
+    "authorFamily",
+    "reviewerFamily",
   ]);
   if (Object.keys(evidence).some((key) => !allowed.has(key)))
     fail("unsupported review result field");
@@ -80,10 +82,12 @@ export function recordReviewResult(state, pr, evidence) {
     !nonempty(evidence.reviewedDiffFingerprint) ||
     !["APPROVE", "NEEDS REVISION"].includes(evidence.reviewVerdict) ||
     !Number.isInteger(evidence.independentReviewCount) ||
-    evidence.independentReviewCount < 1
+    evidence.independentReviewCount < 1 ||
+    !nonempty(evidence.authorFamily) ||
+    !nonempty(evidence.reviewerFamily)
   )
     fail(
-      "a review result needs reviewedHeadSha, reviewedDiffFingerprint, verdict, and independentReviewCount",
+      "a review result needs reviewedHeadSha, reviewedDiffFingerprint, verdict, independentReviewCount, authorFamily, and reviewerFamily",
     );
   const request = state.reviewRequestsByPr?.[pr];
   if (request?.previousRequests?.some((old) => overlaps(old, evidence)))

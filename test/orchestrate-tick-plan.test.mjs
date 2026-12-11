@@ -35,6 +35,7 @@ test("tick-plan advances PRs and fills worker slots in the same tick", () => {
         {
           number: 247,
           state: "open",
+          labels: ["risk-low"],
           headSha: "pr-head",
           reviewDiffFingerprint: "reviewed-diff",
           isDraft: false,
@@ -82,6 +83,7 @@ test("tick-plan reuses a current GitHub approval and merges without another revi
         {
           number: 241,
           state: "open",
+          labels: ["risk-low"],
           headSha: "approved-head",
           changedFiles: 3,
           checks: { state: "SUCCESS", failed: [], pending: [] },
@@ -109,6 +111,7 @@ test("tick-plan reuses review when only the base changed and the reviewed diff i
         {
           number: 242,
           state: "open",
+          labels: ["risk-low"],
           headSha: "rebased-head",
           reviewDiffFingerprint: "same-reviewed-diff",
           changedFiles: 2,
@@ -144,6 +147,7 @@ test("optional hosted review state never parks an otherwise merge-ready PR", () 
         {
           number: 243,
           state: "open",
+          labels: ["risk-low"],
           headSha: "approved-head",
           changedFiles: 2,
           checks: { state: "SUCCESS", failed: [], pending: [] },
@@ -343,6 +347,7 @@ test("tick-plan uses the independent verdict without a second conformance gate",
         {
           number: 243,
           state: "open",
+          labels: ["risk-low"],
           headSha: "reviewed-head",
           changedFiles: 1,
           checks: { state: "SUCCESS", failed: [], pending: [] },
@@ -405,6 +410,7 @@ test("tick-plan does not re-arm auto-merge on every tick", () => {
         {
           number: 245,
           state: "open",
+          labels: ["risk-low"],
           headSha: "approved-head",
           changedFiles: 2,
           autoMergeArmed: true,
@@ -502,6 +508,7 @@ test("tick-plan applies human merge label only with current review evidence", ()
         {
           number: 12,
           state: "open",
+          labels: ["risk-low"],
           isDraft: false,
           headSha: "abc123",
           reviewDiffFingerprint: "reviewed-diff",
@@ -518,6 +525,7 @@ test("tick-plan applies human merge label only with current review evidence", ()
         {
           number: 12,
           state: "open",
+          labels: ["risk-low"],
           isDraft: false,
           headSha: "abc123",
           reviewDiffFingerprint: "reviewed-diff",
@@ -612,6 +620,7 @@ test("compact tick-plan includes label application and invalidation actions", ()
         {
           number: 12,
           state: "open",
+          labels: ["risk-low"],
           headSha: "reviewed-head",
           checks: { state: "SUCCESS" },
           latestReviews: {
@@ -700,13 +709,13 @@ test("tick-plan includes Linear DAG starts from snapshot issues", () => {
         issues: [
           {
             identifier: "LIN-1",
-            labels: ["kind-slice", "ready-for-agent"],
+            labels: ["kind-slice", "risk-normal", "ready-for-agent"],
             state: "Todo",
             footprint: ["src/one.ts"],
           },
           {
             identifier: "LIN-2",
-            labels: ["kind-slice", "ready-for-agent"],
+            labels: ["kind-slice", "risk-normal", "ready-for-agent"],
             state: "Todo",
             blockedBy: ["LIN-1"],
           },
@@ -728,12 +737,16 @@ test("tick-plan keeps missing-estimate issues out of Linear DAG starts", () => {
       repo: "zaks-io/example",
       linear: {
         issues: [
-          { identifier: "LIN-1", labels: ["kind-slice", "ready-for-agent"], state: "Todo" },
+          {
+            identifier: "LIN-1",
+            labels: ["kind-slice", "risk-normal", "ready-for-agent"],
+            state: "Todo",
+          },
           {
             identifier: "LIN-2",
             estimate: 2,
             footprint: ["src/two.ts"],
-            labels: ["kind-slice", "ready-for-agent"],
+            labels: ["kind-slice", "risk-normal", "ready-for-agent"],
             state: "Todo",
           },
         ],
@@ -760,9 +773,21 @@ test("tick-plan prepares DAG starts without a footprint before dispatch selectio
       ],
       linear: {
         issues: [
-          { identifier: "LIN-1", labels: ["kind-slice", "ready-for-agent"], state: "Todo" },
-          { identifier: "LIN-2", labels: ["kind-slice", "needs-info"], state: "Todo" },
-          { identifier: "LIN-3", labels: ["kind-slice", "ready-for-agent"], state: "Backlog" },
+          {
+            identifier: "LIN-1",
+            labels: ["kind-slice", "risk-normal", "ready-for-agent"],
+            state: "Todo",
+          },
+          {
+            identifier: "LIN-2",
+            labels: ["kind-slice", "risk-normal", "needs-info"],
+            state: "Todo",
+          },
+          {
+            identifier: "LIN-3",
+            labels: ["kind-slice", "risk-normal", "ready-for-agent"],
+            state: "Backlog",
+          },
         ],
       },
     },
@@ -789,7 +814,7 @@ test("tick-plan dispatches Linear DAG starts with snapshot-derived footprints", 
           {
             identifier: "LIN-1",
             footprint: ["apps/api/src/index.ts"],
-            labels: ["kind-slice", "ready-for-agent"],
+            labels: ["kind-slice", "risk-normal", "ready-for-agent"],
             state: "Todo",
           },
         ],
@@ -861,7 +886,7 @@ test("tick-plan synthesizes active Linear claims before capacity selection", () 
           {
             identifier: "MAIN-320",
             footprint: ["docs/specs"],
-            labels: ["kind-slice", "ready-for-agent"],
+            labels: ["kind-slice", "risk-normal", "ready-for-agent"],
             state: "Todo",
           },
         ],
@@ -904,7 +929,7 @@ test("tick-plan coalesces explicit same-session observations while an open PR re
           {
             identifier: "MAIN-320",
             footprint: ["docs/specs"],
-            labels: ["kind-slice", "ready-for-agent"],
+            labels: ["kind-slice", "risk-normal", "ready-for-agent"],
             state: "Todo",
           },
         ],
@@ -954,7 +979,7 @@ test("tick-plan preserves live footprints when enriching ledger dispatches", () 
             identifier: "MAIN-320",
             state: "Todo",
             stateType: "unstarted",
-            labels: ["kind-slice", "ready-for-agent"],
+            labels: ["kind-slice", "risk-normal", "ready-for-agent"],
             footprint: ["apps/stripe-ingest/routes"],
           },
         ],
@@ -997,7 +1022,7 @@ test("tick-plan enriches open PR footprints from matching Linear claims", () => 
             identifier: "MAIN-320",
             state: "Todo",
             stateType: "unstarted",
-            labels: ["kind-slice", "ready-for-agent"],
+            labels: ["kind-slice", "risk-normal", "ready-for-agent"],
             footprint: ["apps/stripe-ingest/routes"],
           },
         ],
@@ -1075,7 +1100,7 @@ test("tick-plan reserves an abandoned worktree and blocks duplicate delivery wit
           {
             identifier: "MAIN-320",
             footprint: ["docs/specs"],
-            labels: ["kind-slice", "ready-for-agent"],
+            labels: ["kind-slice", "risk-normal", "ready-for-agent"],
             state: "Todo",
           },
         ],
@@ -1229,6 +1254,7 @@ function reviewedPrInput(evidence, reviewRequest, config = { mergeAuthority: "ag
         {
           number: 7,
           state: "open",
+          labels: ["risk-low"],
           headSha: "h1",
           reviewDiffFingerprint: "fp1",
           isDraft: false,
@@ -1303,6 +1329,7 @@ function reviewLifecycleInput(pr = {}, config = {}, state = {}) {
         {
           number: 7,
           state: "open",
+          labels: ["risk-low"],
           headSha: "base-merged-head",
           changedFiles: 1,
           reviewDiffFingerprint: "patch-id:current",
@@ -1421,19 +1448,19 @@ test("a CodeRabbit COMMENTED review of the diff completes required hosted review
   assert.equal(output.decisions.humanMergeLabels[0].action, "APPLY_HUMAN_MERGE_PR_LABEL");
 });
 
-test("a hosted review of the current diff counts toward review depth", () => {
+test("a hosted review never adds independent review depth", () => {
   const kinds = (config) =>
     runCompactPlan(hostedLifecycleInput({}, config)).actions.map((action) => action.kind);
-  assert.equal(kinds({ requiredIndependentReviews: 2 }).includes("route-human-merge"), true);
-  assert.equal(kinds({ requiredIndependentReviews: 3 })[0], "request-review");
+  assert.equal(kinds({ requiredIndependentReviews: 1 }).includes("route-human-merge"), true);
+  assert.equal(kinds({ requiredIndependentReviews: 2 })[0], "request-review");
 });
 
-test("a hosted review of the current diff is independent review evidence on its own", () => {
+test("a hosted review alone is not independent review evidence", () => {
   const input = hostedLifecycleInput();
   delete input.snapshot.prs[0].latestReviews.human;
   const kinds = runCompactPlan(input).actions.map((action) => action.kind);
-  assert.equal(kinds.includes("route-human-merge"), true);
-  assert.equal(kinds.includes("request-review"), false);
+  assert.equal(kinds[0], "request-review");
+  assert.equal(kinds.includes("route-human-merge"), false);
 });
 
 for (const state of ["DISMISSED", "PENDING"]) {
@@ -1531,7 +1558,7 @@ const priorLocalReview = (reviewVerdict) => ({
   },
 });
 
-test("after a ready PR changes, the required hosted reviewer covers the delta", () => {
+test("after a clean cross-family review, the required hosted reviewer covers the delta", () => {
   const input = hostedLifecycleInput(
     { reviewDiffFingerprint: "patch-id:before-hosted-fix" },
     {},
@@ -1543,17 +1570,20 @@ test("after a ready PR changes, the required hosted reviewer covers the delta", 
   assert.equal(kinds.includes("request-review"), false);
 
   input.snapshot.prs[0].isDraft = true;
-  const draft = runCompactPlan(input).actions[0];
-  assert.equal(draft.kind, "request-review");
-  assert.equal(draft.deltaFrom, "locally-reviewed-head");
+  assert.equal(runCompactPlan(input).actions[0].kind, "resolve-hosted-review-mode");
+
+  input.state.reviewEvidenceByPr[7].reviewerFamily = "openai";
+  const sameFamily = runCompactPlan(input).actions[0];
+  assert.equal(sameFamily.kind, "request-review");
+  assert.equal(sameFamily.deltaFrom, "locally-reviewed-head");
 });
 
-test("a stale local revision verdict does not block a hosted review of the new diff", () => {
+test("fixes for cross-family findings get a cross-family delta review despite hosted review", () => {
   const input = hostedLifecycleInput({}, {}, priorLocalReview("NEEDS REVISION"));
   delete input.snapshot.prs[0].latestReviews.human;
-  const kinds = runCompactPlan(input).actions.map((action) => action.kind);
-  assert.equal(kinds.includes("route-human-merge"), true);
-  assert.equal(kinds.includes("route-fix"), false);
+  const [action] = runCompactPlan(input).actions;
+  assert.equal(action.kind, "request-review");
+  assert.equal(action.deltaFrom, "locally-reviewed-head");
 });
 
 for (const [name, review, config] of [
@@ -1570,7 +1600,7 @@ for (const [name, review, config] of [
   });
 }
 
-test("hosted bot logins normalize case and suffixes, and explicit state fields win", () => {
+test("hosted bot logins normalize case and suffixes, and a live hosted review beats saved state", () => {
   const input = hostedLifecycleInput(
     {},
     {
@@ -1583,13 +1613,22 @@ test("hosted bot logins normalize case and suffixes, and explicit state fields w
     runCompactPlan(input).actions.some((action) => action.kind === "route-human-merge"),
     true,
   );
+  for (const saved of [
+    { hostedReviewComplete: false },
+    {
+      hostedReviewPending: true,
+      hostedReviewComplete: false,
+      hostedReviewDiffFingerprint: "patch-id:current",
+    },
+    { skipped: true, hostedReviewComplete: false },
+  ]) {
+    input.state.hostedReviewByPr = { 7: saved };
+    const kinds = runCompactPlan(input).actions.map((action) => action.kind);
+    assert.equal(kinds.includes("route-human-merge"), true, JSON.stringify(saved));
+  }
+  input.snapshot.prs[0].latestReviews["CodeRabbitAI[bot]"].reviewDiffFingerprint = "patch-id:old";
   input.state.hostedReviewByPr = { 7: { hostedReviewComplete: false } };
   assert.equal(runCompactPlan(input).actions[0].kind, "request-hosted-review");
-  input.state.hostedReviewByPr = { 7: { skipped: true, hostedReviewComplete: false } };
-  assert.equal(
-    runCompactPlan(input).actions.some((action) => action.kind === "route-human-merge"),
-    true,
-  );
 });
 
 test("tier policy requires hosted review even when explicit required is false", () => {
@@ -1605,17 +1644,26 @@ test("tier policy requires hosted review even when explicit required is false", 
   assert.equal(output.actions[0].kind, "resolve-hosted-review-mode");
 });
 
-test("omitted tier policy requires hosted review at high risk; an empty list disables it", () => {
-  const kinds = (config) =>
-    runCompactPlan(hostedLifecycleInput({ reviewDiffFingerprint: "stale" }, config)).actions.map(
-      (action) => action.kind,
-    );
+test("omitted tier policy requires hosted review at normal and high risk; an empty list disables it", () => {
+  const kinds = (config, labels) => {
+    const input = hostedLifecycleInput({ reviewDiffFingerprint: "stale" }, config);
+    if (labels) input.snapshot.prs[0].labels = labels;
+    return runCompactPlan(input).actions.map((action) => action.kind);
+  };
   assert.equal(kinds({ hostedReviewRiskTiers: undefined })[0], "resolve-hosted-review-mode");
+  assert.equal(
+    kinds({ hostedReviewRiskTiers: undefined }, ["risk-normal"])[0],
+    "resolve-hosted-review-mode",
+  );
+  assert.deepEqual(kinds({ hostedReviewRiskTiers: undefined }, ["risk-low"]), ["arm-auto-merge"]);
   assert.equal(kinds({ hostedReviewRiskTiers: [] }).includes("route-human-merge"), true);
 });
 
-test("a draft requests review, waits for equivalent work, then becomes ready without merging", () => {
-  const input = reviewLifecycleInput({ isDraft: true }, { hostedReviewRiskTiers: ["medium"] });
+test("a draft gets cross-family review, then hosted review, then becomes ready without merging", () => {
+  const input = reviewLifecycleInput(
+    { isDraft: true, labels: ["risk-normal"] },
+    { hostedReviewProvider: "CodeRabbit" },
+  );
   const requested = runCompactPlan(input);
   assert.equal(requested.actions[0].kind, "request-review");
   input.state.reviewRequestsByPr = {
@@ -1627,17 +1675,25 @@ test("a draft requests review, waits for equivalent work, then becomes ready wit
   };
   assert.equal(runCompactPlan(input).waits[0].reason, "REVIEW_IN_FLIGHT");
   input.snapshot.prs[0].latestReviews = { human: humanApproval() };
+  assert.equal(runCompactPlan(input).actions[0].kind, "resolve-hosted-review-mode");
+  input.state.hostedReviewByPr = { 7: { autoReviewMode: "disabled" } };
+  assert.equal(runCompactPlan(input).actions[0].kind, "request-hosted-review");
+  input.snapshot.prs[0].latestReviews["coderabbitai[bot]"] = {
+    authorType: "Bot",
+    state: "COMMENTED",
+    headSha: "base-merged-head",
+    reviewDiffFingerprint: "patch-id:current",
+  };
   const ready = runPlan(input);
   assert.deepEqual(ready.actions, [
     { target: "pr:7", kind: "mark-ready", owner: "orchestrator", reason: "REVIEW_CLEAN" },
   ]);
   assert.equal(ready.decisions.humanMergeLabels[0].action, "LEAVE_UNCHANGED");
-  assert.equal(
-    ready.actions.some((action) => ["arm-auto-merge", "route-human-merge"].includes(action.kind)),
-    false,
-  );
   input.snapshot.prs[0].isDraft = false;
-  assert.equal(runCompactPlan(input).actions[0].kind, "resolve-hosted-review-mode");
+  assert.deepEqual(
+    runCompactPlan(input).actions.map((action) => action.kind),
+    ["arm-auto-merge"],
+  );
 });
 
 for (const [change, kind] of [
@@ -1869,4 +1925,92 @@ test("a prior GitHub approval supplies the head for a delta review", () => {
   );
   assert.equal(output.actions[0].deltaFrom, "last-reviewed-head");
   assert.equal(output.actions[0].reviewDiffFingerprint, "patch-id:current");
+});
+
+test("an unassessed merge-ready PR holds for Triage instead of merging", () => {
+  const input = reviewLifecycleInput({ labels: [], latestReviews: { human: humanApproval() } });
+  const output = runCompactPlan(input);
+  assert.deepEqual(output.actions, []);
+  assert.deepEqual(output.holds, [
+    { target: "pr:7", owner: "ziw-triage", reason: "RISK_UNASSESSED" },
+  ]);
+});
+
+test("normal risk merges by agent authority once cross-family and hosted reviews are clean", () => {
+  const input = hostedLifecycleInput(
+    { headSha: "base-merged-head" },
+    { hostedReviewRiskTiers: undefined },
+    { hostedReviewByPr: { 7: { autoReviewMode: "disabled" } } },
+  );
+  input.snapshot.prs[0].labels = ["risk-normal"];
+  assert.deepEqual(
+    runCompactPlan(input).actions.map((action) => action.kind),
+    ["arm-auto-merge"],
+  );
+  delete input.snapshot.prs[0].latestReviews["CodeRabbitAI[bot]"];
+  assert.equal(runCompactPlan(input).actions[0].kind, "request-hosted-review");
+  input.state.hostedReviewByPr[7] = {
+    autoReviewMode: "disabled",
+    hostedReviewPending: true,
+    hostedReviewComplete: false,
+    hostedReviewDiffFingerprint: "patch-id:current",
+  };
+  assert.equal(runCompactPlan(input).waits[0].reason, "HOSTED_REVIEW_PENDING");
+  input.snapshot.prs[0].latestReviews["coderabbitai[bot]"] = {
+    authorType: "Bot",
+    state: "COMMENTED",
+    headSha: "base-merged-head",
+    reviewDiffFingerprint: "patch-id:current",
+  };
+  assert.deepEqual(
+    runCompactPlan(input).actions.map((action) => action.kind),
+    ["arm-auto-merge"],
+  );
+});
+
+test("a stale hosted changes request asks the hosted reviewer to review again", () => {
+  const input = hostedLifecycleInput(
+    { state: "CHANGES_REQUESTED", reviewDiffFingerprint: "patch-id:before-fix" },
+    {},
+    { hostedReviewByPr: { 7: { autoReviewMode: "disabled" } } },
+  );
+  input.snapshot.prs[0].reviewDecision = "CHANGES_REQUESTED";
+  assert.equal(runCompactPlan(input).actions[0].kind, "request-hosted-review");
+
+  input.snapshot.prs[0].unresolvedThreads = 1;
+  assert.equal(runCompactPlan(input).actions[0].kind, "route-review-fix");
+  input.snapshot.prs[0].unresolvedThreads = 0;
+
+  input.snapshot.prs[0].latestReviews["CodeRabbitAI[bot]"].reviewDiffFingerprint =
+    "patch-id:current";
+  assert.equal(runCompactPlan(input).actions[0].kind, "route-review-fix");
+
+  input.snapshot.prs[0].latestReviews["CodeRabbitAI[bot]"].reviewDiffFingerprint =
+    "patch-id:before-fix";
+  input.snapshot.prs[0].latestReviews.human = humanApproval({ state: "CHANGES_REQUESTED" });
+  assert.equal(runCompactPlan(input).actions[0].kind, "route-review-fix");
+});
+
+test("a ticket without a risk label goes to Triage before dispatch", () => {
+  const output = runCompactPlan({
+    snapshot: {
+      repo: "example/repo",
+      prs: [],
+      linear: {
+        issues: [
+          {
+            identifier: "EXA-1",
+            state: "Todo",
+            stateType: "unstarted",
+            labels: ["kind-slice", "ready-for-agent", "example/repo"],
+            footprint: ["src/a.ts"],
+          },
+        ],
+      },
+    },
+    config: { mergeAuthority: "agent", linearRouteLabel: "example/repo" },
+  });
+  const [action] = output.actions;
+  assert.equal(action.kind, "prepare-ticket");
+  assert.deepEqual(action.startableBlockers, ["missing risk label"]);
 });

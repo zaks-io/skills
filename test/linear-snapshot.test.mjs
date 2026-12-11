@@ -446,7 +446,7 @@ test("loadLinearSnapshot restricts candidates by route and state while retaining
     { issueKey: "SPL-2", labels: ["zaks-io/other"], ...todo },
     { issueKey: "SPL-3", labels: ["zaks-io/other"], ...todo },
     { issueKey: "SPL-4", labels: [route], state: "Backlog", stateType: "backlog" },
-    { issueKey: "SPL-5", labels: ["kind-slice", "ready-for-agent"], ...todo },
+    { issueKey: "SPL-5", labels: ["kind-slice", "risk-normal", "ready-for-agent"], ...todo },
     { issueKey: "SPL-6", labels: [route], state: "In Progress", stateType: "started" },
     { issueKey: "SPL-7", labels: [route], ...todo },
   ]);
@@ -558,8 +558,16 @@ test("selectActiveLinearIssues includes only direct blockers of routed active cl
 
 test("selectActiveLinearIssues never falls back when a configured route is unused", () => {
   const issues = [
-    normalizedIssue({ identifier: "SPL-1", labels: ["kind-slice"], workerSession: "bc-1" }),
-    normalizedIssue({ identifier: "SPL-2", labels: ["kind-slice"], assignee: "Isaac" }),
+    normalizedIssue({
+      identifier: "SPL-1",
+      labels: ["kind-slice", "risk-normal"],
+      workerSession: "bc-1",
+    }),
+    normalizedIssue({
+      identifier: "SPL-2",
+      labels: ["kind-slice", "risk-normal"],
+      assignee: "Isaac",
+    }),
   ];
 
   assert.deepEqual(
@@ -656,7 +664,7 @@ function normalizedIssue({
 function issue({
   identifier,
   state = "Todo",
-  labels = ["kind-slice", "ready-for-agent"],
+  labels = ["kind-slice", "risk-normal", "ready-for-agent"],
   description = "",
   blockedBy,
   blockerState = "started",
@@ -988,7 +996,7 @@ test("referenced request failures name their source path and redact provider tex
 test("a saved candidate finished outside the route settles through real collection", async () => {
   const route = "example/app";
   const done = {
-    ...issue({ identifier: "EXA-1", labels: ["kind-slice"] }),
+    ...issue({ identifier: "EXA-1", labels: ["kind-slice", "risk-normal"] }),
     state: { name: "Done", type: "completed" },
   };
   const request = async ({ query }) => {

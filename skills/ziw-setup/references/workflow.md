@@ -66,12 +66,28 @@ estimate when config requires one.
 
 ## Labels
 
-| Purpose     | Defaults                                                                      |
-| ----------- | ----------------------------------------------------------------------------- |
-| Kind        | `kind-slice` (worked), `kind-epic` and `kind-spec` (containers, never worked) |
-| Readiness   | `ready-for-agent`, `ready-for-human`, `needs-info`                            |
-| Risk        | `risk-normal`, `risk-security-sensitive`, `risk-schema`, `risk-cross-cutting` |
-| Human merge | `needs-human-merge` on the PR                                                 |
+| Purpose     | Defaults                                                                                  |
+| ----------- | ----------------------------------------------------------------------------------------- |
+| Kind        | `kind-slice` (worked), `kind-epic` and `kind-spec` (containers, never worked)             |
+| Readiness   | `ready-for-agent`, `ready-for-human`, `needs-info`                                        |
+| Risk        | `risk-low`, `risk-normal`, `risk-security-sensitive`, `risk-schema`, `risk-cross-cutting` |
+| Human merge | `needs-human-merge` on the PR                                                             |
+
+## Review by risk
+
+Triage sets the risk label by effect. Without one, a ticket does not start and
+a PR does not merge.
+
+| Risk   | Labels                                                         | Hosted review | Merge                     |
+| ------ | -------------------------------------------------------------- | ------------- | ------------------------- |
+| Low    | `risk-low`: docs, copy, small mechanical edits                 | No            | Configured authority      |
+| Normal | `risk-normal`                                                  | Yes           | Configured authority      |
+| High   | `risk-security-sensitive`, `risk-schema`, `risk-cross-cutting` | Yes           | Human, in production mode |
+
+Every PR needs a clean independent review from a model family other than the
+author's, or a human approval. The hosted reviewer, or its CLI fallback when it
+is unavailable, runs while the PR is still a draft and never replaces that
+review. A required hosted review that cannot run routes the merge to a human.
 
 ## Rules for every skill
 
