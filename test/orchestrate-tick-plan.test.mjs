@@ -2107,3 +2107,33 @@ test("a saved startable ticket without live facts needs a risk label to dispatch
     true,
   );
 });
+
+test("a same-family review of the current diff holds for a human instead of repeating", () => {
+  const input = reviewLifecycleInput(
+    { labels: ["risk-normal"] },
+    {},
+    {
+      reviewEvidenceByPr: {
+        7: {
+          reviewVerdict: "APPROVE",
+          independentReviewCount: 1,
+          reviewedHeadSha: "base-merged-head",
+          reviewedDiffFingerprint: "patch-id:current",
+          authorFamily: "anthropic",
+          reviewerFamily: "Anthropic",
+        },
+      },
+    },
+  );
+  const held = runCompactPlan(input);
+  assert.deepEqual(held.actions, []);
+  assert.deepEqual(held.holds, [
+    { target: "pr:7", owner: "human", reason: "REVIEW_NOT_CROSS_FAMILY" },
+  ]);
+
+  input.snapshot.prs[0].reviewDiffFingerprint = "patch-id:next";
+  input.snapshot.prs[0].headSha = "next-head";
+  const [next] = runCompactPlan(input).actions;
+  assert.equal(next.kind, "request-review");
+  assert.equal(next.deltaFrom, undefined);
+});

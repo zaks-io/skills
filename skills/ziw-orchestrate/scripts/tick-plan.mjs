@@ -378,6 +378,21 @@ const reviewRequestForPr = (state, pr) => {
   return coverage === true ? request : null;
 };
 
+const sameFamilyReviewCoversPr = (state, pr) => {
+  const explicit = (state.reviewEvidenceByPr ?? {})[pr.number] ?? {};
+  const author = normalize(explicit.authorFamily);
+  return (
+    Boolean(author) &&
+    author === normalize(explicit.reviewerFamily) &&
+    diffCoverage(
+      explicit.reviewedDiffFingerprint,
+      explicit.reviewedHeadSha,
+      reviewDiffFingerprintForPr(state, pr),
+      pr.headSha,
+    ) === true
+  );
+};
+
 const previousReviewHeadForPr = (state, pr, config) => {
   const currentFingerprint = reviewDiffFingerprintForPr(state, pr);
   const explicit = (state.reviewEvidenceByPr ?? {})[pr.number] ?? {};
@@ -524,6 +539,12 @@ const prDisposition = (state, config, pr, issues) => {
         value: { target, signal: "review", reason: "REVIEW_IN_FLIGHT" },
       };
     }
+    // A same-family result for this diff would repeat on every request; a human decides.
+    if (sameFamilyReviewCoversPr(state, pr))
+      return {
+        bucket: "holds",
+        value: { target, owner: "human", reason: "REVIEW_NOT_CROSS_FAMILY" },
+      };
     const deltaFrom = previousReviewHeadForPr(state, pr, config);
     const attempt =
       existingRequest &&
