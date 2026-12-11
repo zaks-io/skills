@@ -99,7 +99,6 @@ export const workflowDecisionActions = Object.freeze({
   clearReviewEvidence: "CLEAR_REVIEW_EVIDENCE",
   deferForFileContention: "DEFER_FOR_FILE_CONTENTION",
   dispatchStartableWork: "DISPATCH_STARTABLE_WORK",
-  deferUntilPrReady: "DEFER_UNTIL_PR_READY",
   holdMerge: "HOLD_MERGE",
   hostedReviewComplete: "RECORD_HOSTED_REVIEW_COMPLETE",
   hostedReviewPending: "RECORD_HOSTED_REVIEW_PENDING",
@@ -360,14 +359,12 @@ function resolvedDeliveryMode(config = {}) {
   return normalize(config.deliveryMode) === "velocity" ? "velocity" : "production";
 }
 
+// Config can narrow a mode's tiers but never widen them: production keeps high
+// risk for human merge.
 function grantedAutoMergeTiers(config = {}) {
-  return valueSet(
-    config.autoMergeRiskTiers != null
-      ? config.autoMergeRiskTiers
-      : resolvedDeliveryMode(config) === "velocity"
-        ? RISK_TIERS
-        : ["low", "medium"],
-  );
+  const modeTiers = resolvedDeliveryMode(config) === "velocity" ? RISK_TIERS : ["low", "medium"];
+  const configured = valueSet(config.autoMergeRiskTiers ?? modeTiers);
+  return new Set(modeTiers.filter((tier) => configured.has(tier)));
 }
 
 export function mergeReadinessFacts(state = {}) {
@@ -385,10 +382,9 @@ export function mergeReadinessFacts(state = {}) {
       state.isDraft === true ||
       prState === "draft" ||
       normalize(state.draftState) === "draft",
+    // Hosted review runs once per PR; the cross-family review covers later diffs.
     hostedReviewBlocked: Boolean(
-      hostedReviewRequired &&
-      !hostedReviewSkipped &&
-      !(hostedReviewComplete && hostedReviewCoversCurrentDiff(state)),
+      hostedReviewRequired && !hostedReviewSkipped && !hostedReviewComplete,
     ),
     open: Boolean((state.open ?? !terminal) && !terminal),
     reviewEvidenceCurrent: currentReviewEvidence(state),
@@ -459,30 +455,47 @@ export function humanMergePrLabelDecision(state = {}, config = {}) {
   };
 }
 
-const DEFAULT_HIGH_RISK_LABELS = ["risk-security-sensitive", "risk-schema", "risk-cross-cutting"];
+const DEFAULT_RISK_LABELS = {
+  high: ["risk-security-sensitive", "risk-schema", "risk-cross-cutting"],
+  medium: ["risk-normal"],
+  low: ["risk-low"],
+};
 const RISK_TIERS = ["low", "medium", "high"];
+export const UNASSESSED_RISK = "unassessed";
+
+// Triage assesses risk with a risk label; the highest recognized label wins.
+export function riskLabelTier(labels, config = {}) {
+  const names = new Set(toArray(labels).map(labelName));
+  const configured = {
+    high: config.highRiskLabels,
+    medium: config.normalRiskLabels,
+    low: config.lowRiskLabels,
+  };
+  return (
+    [...RISK_TIERS]
+      .reverse()
+      .find((tier) =>
+        [...valueSet([...DEFAULT_RISK_LABELS[tier], ...toArray(configured[tier])])].some((label) =>
+          names.has(label),
+        ),
+      ) ?? null
+  );
+}
 
 export function riskTier(state = {}, config = {}) {
-  const labels = [
-    ...toArray(state.labels),
-    ...toArray(state.issueLabels),
-    ...toArray(state.prLabels),
-    ...toArray(state.riskLabels),
-  ];
-  const highRiskLabels = valueSet([...DEFAULT_HIGH_RISK_LABELS, ...toArray(config.highRiskLabels)]);
-  const lowRiskLabels = valueSet(toArray(config.lowRiskLabels));
-  const hasHighLabel = labels.some((label) => highRiskLabels.has(labelName(label)));
-  const labelTier = hasHighLabel
-    ? "high"
-    : labels.some((label) => lowRiskLabels.has(labelName(label)))
-      ? "low"
-      : "medium";
-
+  const labelTier = riskLabelTier(
+    [
+      ...toArray(state.labels),
+      ...toArray(state.issueLabels),
+      ...toArray(state.prLabels),
+      ...toArray(state.riskLabels),
+    ],
+    config,
+  );
+  if (!labelTier) return UNASSESSED_RISK;
+  // Saved tier fields only raise a triaged label's tier; they never assess risk.
   const explicit = normalize(state.riskTier);
-  if (!RISK_TIERS.includes(explicit)) return labelTier;
-  // High-risk labels are a floor: state-sourced tier fields cannot downgrade them.
-  if (hasHighLabel) return "high";
-  return explicit;
+  return RISK_TIERS.indexOf(explicit) > RISK_TIERS.indexOf(labelTier) ? explicit : labelTier;
 }
 
 export function reviewDepthRequirement(tier, config = {}) {
@@ -509,8 +522,6 @@ export function reviewVerdictKind(evidence = {}) {
   return null;
 }
 
-// The configured hosted reviewer is independent: a completed hosted review of
-// the current diff is review evidence without a second local pass.
 function hostedReviewCountsAsEvidence(state = {}) {
   return Boolean(
     state.hostedReviewComplete &&
@@ -519,9 +530,13 @@ function hostedReviewCountsAsEvidence(state = {}) {
   );
 }
 
-function independentReviewCount(state = {}) {
-  const local = currentReviewEvidence(state) ? countEvidence(state.independentReviewCount) : 0;
-  return local + (hostedReviewCountsAsEvidence(state) ? 1 : 0);
+// Independent review comes from a model family other than the author's, or a
+// human approval. A hosted reviewer never counts as one.
+export function crossFamilyReview(evidence = {}) {
+  if (evidence.humanApproval === true) return true;
+  const author = normalize(evidence.authorFamily);
+  const reviewer = normalize(evidence.reviewerFamily);
+  return Boolean(author && reviewer && author !== reviewer);
 }
 
 export function currentReviewStatus(state = {}, config = {}) {
@@ -543,14 +558,15 @@ export function currentReviewStatus(state = {}, config = {}) {
   if (!localCovers && hostedCurrent && normalize(state.reviewDecision) === "changes_requested") {
     return { status: "blocking", reason: "blocking findings or changes requested remain" };
   }
-  if (!localCurrent && !hostedCurrent) {
+  // A clean cross-family review must cover the current diff.
+  if (!crossFamilyReview(state) || !localCurrent) {
     return {
       status: "missing",
-      reason: "current review-relevant diff lacks clean code review evidence",
+      reason: "current review-relevant diff lacks clean cross-family review evidence",
     };
   }
   if (
-    independentReviewCount(state) <
+    countEvidence(state.independentReviewCount) <
     reviewDepthRequirement(riskTier(state, config), config).independentReviews
   ) {
     return {
@@ -587,10 +603,14 @@ export function mergeEligibilityDecision(state = {}, config = {}) {
   if (facts.unresolvedReviewThreads > 0) return hold("unresolved review threads remain");
   if (facts.hostedReviewBlocked) return hold("required hosted review is pending or incomplete");
   if (facts.scopeMismatch) return hold("diff does not match the linked issue scope");
+  if (tier === UNASSESSED_RISK) return hold("risk is unassessed; Triage sets one risk label");
 
   // The PR is merge-ready; from here only authority decides the route.
   if (state.productionAction === true || state.humanDecisionPending === true) {
     return routeHuman("production actions and unresolved human decisions never auto-merge");
+  }
+  if (state.hostedReviewRequired && state.hostedReviewSkipped) {
+    return routeHuman("the required hosted review was skipped");
   }
   const configuredAuthority = normalize(config.mergeAuthority);
   if (!configuredAuthority) {
@@ -996,10 +1016,10 @@ export function hostedReviewEscalationDecision(state = {}, config = {}) {
     };
   }
 
-  if (state.hostedReviewComplete && hostedCoversDiff) {
+  if (state.hostedReviewComplete) {
     return {
       action: workflowDecisionActions.hostedReviewComplete,
-      reason: "hosted review already covers the current review-relevant diff",
+      reason: "hosted review already ran on this PR",
     };
   }
 
@@ -1017,21 +1037,17 @@ export function hostedReviewEscalationDecision(state = {}, config = {}) {
     };
   }
 
-  if (hasPr && autoReviewMode === "enabled") {
+  const draft = state.draft === true || normalize(state.prState) === "draft";
+  // Automatic review commonly skips drafts, so drafts request it explicitly.
+  if (hasPr && autoReviewMode === "enabled" && !draft) {
     return {
       action: workflowDecisionActions.hostedReviewPending,
       reason: "auto-review is enabled; wait for hosted review state",
     };
   }
 
+  // Drafts get hosted review too: it must finish before the PR leaves draft.
   if (hasPr) {
-    if (state.draft === true || normalize(state.prState) === "draft") {
-      return {
-        action: workflowDecisionActions.deferUntilPrReady,
-        reason: "request hosted review only after the PR is ready for review",
-      };
-    }
-
     return {
       action: workflowDecisionActions.requestPrReview,
       reason: `request ${provider} hosted PR review with the configured PR command`,

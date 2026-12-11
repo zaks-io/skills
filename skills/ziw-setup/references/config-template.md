@@ -74,7 +74,7 @@ Relative config and state paths resolve against the current Git top-level.
 Always set `readyState`,
 `mergeAuthority`, and `hostedReviewBots` (or `"hostedReviewRiskTiers": []` with
 no hosted reviewer). The other defaults match the contract: cap 3, in progress
-`In Progress`, hosted review required at high risk; set a field only when it
+`In Progress`, hosted review required at normal and high risk; set a field only when it
 differs. Field names and types are in
 [planner-input.schema.json](../../ziw-orchestrate/references/planner-input.schema.json).
 

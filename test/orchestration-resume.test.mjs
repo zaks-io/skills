@@ -143,6 +143,8 @@ test("a fresh process resumes delivery and review without duplicate launches", (
         reviewedDiffFingerprint: "patch-id:fp1",
         reviewVerdict: "APPROVE",
         independentReviewCount: 1,
+        authorFamily: "openai",
+        reviewerFamily: "anthropic",
       },
     },
   });

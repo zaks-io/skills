@@ -171,7 +171,9 @@ test("planner preserves documented override precedence and does not coerce value
   };
   const result = run(t, input, {
     config: { workerConcurrencyCap: 2 },
-    state: { startableTickets: [{ issueKey: "SKI-1", footprint: ["src"] }] },
+    state: {
+      startableTickets: [{ issueKey: "SKI-1", labels: ["risk-normal"], footprint: ["src"] }],
+    },
   });
   assert.equal(result.status, 0, result.stderr);
   const plan = JSON.parse(result.stdout);
@@ -290,7 +292,7 @@ test("v3 input separates tracker, worker, PR, and worktree identities", async ()
         { sessionId: uuid, receiptId: "receipt-1", issueKey: "SKI-1", state: "running" },
       ],
       previews: [{ previewId: "preview-1", prNumber: 1 }],
-      startableTickets: [{ issueUuid: uuid, footprint: ["src"] }],
+      startableTickets: [{ issueUuid: uuid, labels: ["risk-normal"], footprint: ["src"] }],
       scopeIssues: [{ issueKey: "SKI-1" }],
       reviewEvidenceByPr: { 1: { hasReviewEvidence: true } },
       reviewEvidenceChecks: [{ prNumber: 1, hasReviewEvidence: true }],

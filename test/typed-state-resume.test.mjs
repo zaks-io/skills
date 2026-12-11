@@ -141,6 +141,10 @@ test("typed commands resume selected delivery and review in fresh processes", (t
     "APPROVE",
     "--count",
     "1",
+    "--author-family",
+    "openai",
+    "--reviewer-family",
+    "anthropic",
   ]);
   assert.equal(f.read().reviewRequestsByPr[42].status, "completed");
   assert.equal(f.plan().actions[0].kind, "mark-ready");
@@ -189,7 +193,7 @@ test("typed preparation records the confirmed ticket revision and owner", (t) =>
   const f = fixture(t);
   const issue = f.snapshot.linear.issues[0];
   issue.state = "Backlog";
-  issue.labels = ["kind-slice", "needs-info"];
+  issue.labels = ["kind-slice", "risk-normal", "needs-info"];
   f.success([
     "preparation",
     "--issue",
@@ -266,6 +270,10 @@ test("review retries reject stale reviewer reports without partially changing st
     "APPROVE",
     "--count",
     "1",
+    "--author-family",
+    "openai",
+    "--reviewer-family",
+    "anthropic",
   ]);
   assert.equal(stale.status, 1);
   assert.equal(readFileSync(f.state, "utf8"), before);
@@ -279,5 +287,9 @@ test("review retries reject stale reviewer reports without partially changing st
     "APPROVE",
     "--count",
     "1",
+    "--author-family",
+    "openai",
+    "--reviewer-family",
+    "anthropic",
   ]);
 });

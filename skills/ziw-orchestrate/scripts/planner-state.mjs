@@ -11,6 +11,7 @@ const usage = `Usage: node planner-state.mjs <init|record|worker|review-request|
   worker [--issue K] [--branch B] [--footprint F ...] [--session S] [--receipt R] [--run W] --status running|returned|failed|stopped [--pr N]
   review-request --pr N [--session S] [--receipt R] [--head H --fingerprint F] [--status running|failed|stopped]
   review-result --pr N [--session S] [--receipt R] --verdict APPROVE|"NEEDS REVISION" --count N
+    --author-family F --reviewer-family F
   preparation --issue K --outcome ready|needs-slicing|needs-human --reason TEXT --updated-at TIME
   merge-result --pr N --issue K --head H --merge-commit H --check passed|failed [--tracker-updated-at TIME]
   migrate [--dry-run]`;
@@ -63,6 +64,8 @@ export function main(args) {
           "fingerprint",
           "verdict",
           "count",
+          "author-family",
+          "reviewer-family",
           "scope",
           "worker-cap",
           "outcome",

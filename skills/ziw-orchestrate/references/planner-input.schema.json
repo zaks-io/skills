@@ -149,6 +149,7 @@
         "humanMergePrLabelApplied": { "type": "boolean" },
         "productionAction": { "type": "boolean" },
         "humanDecisionPending": { "type": "boolean" },
+        "humanApproval": { "type": "boolean" },
         "reviewedHeadSha": { "type": ["string", "null"] },
         "currentPrHeadSha": { "type": ["string", "null"] },
         "headSha": { "type": ["string", "null"] },
@@ -163,6 +164,8 @@
         "deltaFrom": { "type": ["string", "null"] },
         "humanMergePrLabel": { "type": ["string", "null"] },
         "reviewDecision": { "type": ["string", "null"] },
+        "authorFamily": { "type": ["string", "null"] },
+        "reviewerFamily": { "type": ["string", "null"] },
         "labels": {
           "anyOf": [
             { "type": "null" },
@@ -458,6 +461,7 @@
         "humanMergePrLabelApplied": { "type": "boolean" },
         "productionAction": { "type": "boolean" },
         "humanDecisionPending": { "type": "boolean" },
+        "humanApproval": { "type": "boolean" },
         "reviewedHeadSha": { "type": ["string", "null"] },
         "currentPrHeadSha": { "type": ["string", "null"] },
         "headSha": { "type": ["string", "null"] },
@@ -472,6 +476,8 @@
         "deltaFrom": { "type": ["string", "null"] },
         "humanMergePrLabel": { "type": ["string", "null"] },
         "reviewDecision": { "type": ["string", "null"] },
+        "authorFamily": { "type": ["string", "null"] },
+        "reviewerFamily": { "type": ["string", "null"] },
         "labels": {
           "anyOf": [
             { "type": "null" },
@@ -1106,6 +1112,7 @@
         "humanMergePrLabelApplied": { "type": "boolean" },
         "productionAction": { "type": "boolean" },
         "humanDecisionPending": { "type": "boolean" },
+        "humanApproval": { "type": "boolean" },
         "reviewedHeadSha": { "type": ["string", "null"] },
         "currentPrHeadSha": { "type": ["string", "null"] },
         "headSha": { "type": ["string", "null"] },
@@ -1120,6 +1127,8 @@
         "deltaFrom": { "type": ["string", "null"] },
         "humanMergePrLabel": { "type": ["string", "null"] },
         "reviewDecision": { "type": ["string", "null"] },
+        "authorFamily": { "type": ["string", "null"] },
+        "reviewerFamily": { "type": ["string", "null"] },
         "labels": {
           "anyOf": [
             { "type": "null" },
@@ -1248,6 +1257,9 @@
           "anyOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" } }]
         },
         "highRiskLabels": {
+          "anyOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" } }]
+        },
+        "normalRiskLabels": {
           "anyOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" } }]
         },
         "lowRiskLabels": {

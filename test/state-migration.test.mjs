@@ -43,24 +43,47 @@ for (const name of fs
       fs.readFileSync(path.join("test/fixtures/planner-parity", name), "utf8"),
     );
     assert.equal(input.baseline, "beb146d2c69ad501e21d281a3dd99aba7a5a59b1");
+    // beb146d predates required risk labels; Triage would add one to each slice.
+    for (const issue of [
+      ...(input.snapshot.linear?.issues ?? []),
+      ...(input.state.linearIssues ?? []),
+    ])
+      if (issue.labels?.includes("kind-slice")) issue.labels.push("risk-normal");
     const { migrate } = fixture(t, input.state);
     const state = migrate().state;
+    // Corrections to the captured baseline, named so the fixtures stay unchanged:
+    // a partial saved PR cannot make the live draft merge-ready, and a migrated
+    // review records no model families, so it never counts as cross-family review
+    // and cannot anchor a delta review.
+    const reviewPr12 = {
+      target: "pr:12",
+      kind: "request-review",
+      owner: "review-worker",
+      reason: "REVIEW_REQUIRED",
+      reviewDiffFingerprint: "patch-id:one",
+      idempotencyKey: "review:12:patch-id:one",
+    };
     const expected = ["pr-map-alias.json", "pr-fallback-fingerprint-only.json"].includes(name)
       ? {
           ...input.expected,
-          // A partial saved PR cannot make the live draft merge-ready. Keep the
-          // captured baseline fixtures unchanged and correct only that decision.
           actions: [
             ...input.expected.actions.filter((action) => action.kind === "dispatch"),
-            {
-              target: "pr:12",
-              kind: "mark-ready",
-              owner: "orchestrator",
-              reason: "REVIEW_CLEAN",
-            },
+            reviewPr12,
           ],
         }
-      : input.expected;
+      : ["hosted-aliases.json", "review-aliases.json", "review-clean.json"].includes(name)
+        ? {
+            ...input.expected,
+            actions: input.expected.actions.map((action) =>
+              action.target === "pr:12" && action.kind === "mark-ready" ? reviewPr12 : action,
+            ),
+          }
+        : ["review-delta.json", "pr-fallback-fingerprint-stale.json"].includes(name)
+          ? {
+              ...input.expected,
+              actions: input.expected.actions.map(({ deltaFrom, ...action }) => action),
+            }
+          : input.expected;
     assert.deepEqual(decisions(planTick({ ...input, state })), expected);
   });
 }

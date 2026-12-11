@@ -158,7 +158,7 @@ test("typed worker command rendered by dispatch records runtime IDs, then planni
           title: "Handle O'Brien's input",
           url: "https://linear.app/example/issue/EXA-1/input",
           state: "Todo",
-          labels: ["kind-slice", "ready-for-agent"],
+          labels: ["kind-slice", "risk-normal", "ready-for-agent"],
           footprint: ["src/a file.mjs"],
         },
       ],
@@ -263,6 +263,10 @@ test("typed review result binds coverage atomically; failed request clears in-fl
     "APPROVE",
     "--count",
     "1",
+    "--author-family",
+    "openai",
+    "--reviewer-family",
+    "anthropic",
   ]);
   assert.equal(mismatched.status, 1);
   assert.match(mismatched.stderr, /does not match/);
@@ -276,6 +280,10 @@ test("typed review result binds coverage atomically; failed request clears in-fl
     "APPROVE",
     "--count",
     "1",
+    "--author-family",
+    "openai",
+    "--reviewer-family",
+    "anthropic",
   ]);
   assert.equal(result.status, 0, result.stderr);
   const saved = JSON.parse(readFileSync(file, "utf8"));
@@ -400,6 +408,8 @@ test("derived evidence uses the v3 contract; delta review brief points to previo
         reviewedHeadSha: "head-1",
         reviewedDiffFingerprint: "patch-id:one",
         independentReviewCount: 1,
+        authorFamily: "openai",
+        reviewerFamily: "anthropic",
       },
     },
   };
@@ -452,7 +462,7 @@ test("dispatch records the footprint the planner selected, not an empty tracker 
           title: "Recovered work",
           url: "https://linear.app/example/issue/EXA-1/recovered",
           state: "Todo",
-          labels: ["kind-slice", "ready-for-agent"],
+          labels: ["kind-slice", "risk-normal", "ready-for-agent"],
           footprint: [],
         },
       ],

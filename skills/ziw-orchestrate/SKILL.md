@@ -75,8 +75,8 @@ siblings. Worker limits can only lower configured capacity.
 - Preserve saved state and recover interrupted launches before retrying.
 - One ticket, one implementation worker, one branch, one PR. Reuse a worker for
   fixes only with a distinct confirmed run ID; otherwise start a fresh worker.
-- Every independent review uses a fresh session, on a different model from the
-  author when available. For a follow-up review, recover the previous report
+- Every independent review uses a fresh session on a model family the workflow
+  contract allows; record both families. For a follow-up review, recover the previous report
   named by the brief and paste its findings. Comment the confirmed verdict on
   the ticket. After three blocked reviews, ask a human.
 - Re-read PR facts before merge or human handoff. Changed facts require

@@ -57,14 +57,14 @@ export const evidenceProperties = {
     hostedReviewComplete hostedReviewSkipped
     hostedReviewPending hostedReviewCurrent recommended required skipped highRisk prExists
     explicitLocalCliRequest remoteWorker supportsLocalCli requiresAutoReviewResolution
-    humanMergePrLabelApplied productionAction humanDecisionPending`,
+    humanMergePrLabelApplied productionAction humanDecisionPending humanApproval`,
     boolean,
   ),
   ...fields(
     `reviewedHeadSha currentPrHeadSha headSha
     reviewDiffFingerprint reviewedDiffFingerprint hostedReviewDiffFingerprint
     hostedReviewHeadSha hostedReviewProvider autoReviewMode prUrl status deltaFrom
-    humanMergePrLabel reviewDecision`,
+    humanMergePrLabel reviewDecision authorFamily reviewerFamily`,
     nullableText,
   ),
   ...fields("labels issueLabels prLabels riskLabels", labels),

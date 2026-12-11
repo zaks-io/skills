@@ -14,10 +14,30 @@ export function migrateFixtureState(state, repo = "example/repo") {
     rmSync(directory, { recursive: true, force: true });
   }
 }
+// Review model families postdate the historical format. Explicit fixture
+// families survive migration; older fixture reviews get a cross-family pair.
+const DEFAULT_REVIEW_FAMILIES = { authorFamily: "openai", reviewerFamily: "anthropic" };
+function withReviewFamilies(state, families) {
+  for (const [pr, evidence] of Object.entries(state.reviewEvidenceByPr ?? {}))
+    Object.assign(evidence, families[pr] ?? DEFAULT_REVIEW_FAMILIES);
+  return state;
+}
 export function currentFixture(input) {
   const snapshot = input.snapshot ?? input;
   const repo = snapshot.repo ?? input.state?.repo ?? "example/repo";
-  const state = migrateFixtureState({ ...input.queue, ...input.state }, repo);
+  const legacy = { ...input.queue, ...input.state };
+  const families = {};
+  if (legacy.reviewEvidenceByPr) {
+    legacy.reviewEvidenceByPr = Object.fromEntries(
+      Object.entries(legacy.reviewEvidenceByPr).map(
+        ([pr, { authorFamily, reviewerFamily, ...evidence }]) => {
+          if (authorFamily || reviewerFamily) families[pr] = { authorFamily, reviewerFamily };
+          return [pr, evidence];
+        },
+      ),
+    );
+  }
+  const state = withReviewFamilies(migrateFixtureState(legacy, repo), families);
   const fixtures = { pullRequests: snapshot.prs ?? [], worktrees: snapshot.worktrees ?? [] };
   const linear = { ...snapshot.linear };
   if (linear.candidateIssueIds) {

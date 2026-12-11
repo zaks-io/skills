@@ -458,6 +458,8 @@ for (const association of [
       {
         ...pr,
         independentReviewCount: 1,
+        authorFamily: "openai",
+        reviewerFamily: "anthropic",
         open: true,
         draft: false,
         reviewEvidenceCurrent: true,
@@ -557,4 +559,15 @@ test("receipt-only terminal history cannot retire a tracker claim without stable
     },
   );
   assert.equal(activeWorkerCapacity(result).used, 1);
+});
+
+test("a linked ticket's live labels replace its saved labels, even when empty", () => {
+  const result = (labels) =>
+    run([], {
+      snapshot: { linear: { issues: [{ issueRef: "MAIN-1", labels, stateType: "started" }] } },
+      state: { tickets: [{ issueRef: "MAIN-1", labels: ["risk-low"], stateType: "started" }] },
+      pullRequests: [{ number: 1, issueRef: "MAIN-1" }],
+    }).pullRequests[0].issueLabels;
+  assert.deepEqual(result(["risk-schema"]), ["risk-schema"]);
+  assert.deepEqual(result([]), []);
 });

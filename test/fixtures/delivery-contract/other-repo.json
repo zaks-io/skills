@@ -20,7 +20,7 @@
           "state": "Todo",
           "stateType": "unstarted",
           "estimate": null,
-          "labels": ["kind-slice", "ready-for-agent", "example/other-repo"],
+          "labels": ["kind-slice", "risk-normal", "ready-for-agent", "example/other-repo"],
           "assignee": null,
           "footprint": ["src/demo.ts"],
           "blockedBy": []

@@ -113,18 +113,22 @@ vouching for newer checks or diffs.
 `prDisposition` orders empty-diff, thread, conflict, base-drift, and check gates
 before independent review. Known scope mismatch routes fixes before review or
 readiness. Missing review emits `request-review`; a matching pending request
-emits `REVIEW_IN_FLIGHT`. Clean current review on a draft emits `mark-ready`
-with `REVIEW_CLEAN`. Drafts never merge or receive the human-merge label.
-Hosted review and merge routing follow readiness. A non-draft PR with prior
-clean local review and incomplete required hosted review lets the hosted
-reviewer cover follow-up changes.
+emits `REVIEW_IN_FLIGHT`. A completed same-family review of the current diff
+holds for a human with `REVIEW_NOT_CROSS_FAMILY` instead of repeating the
+request. After a clean current cross-family review, unassessed risk holds for
+Triage with `RISK_UNASSESSED`. Required hosted review then runs, draft or not,
+before a draft emits `mark-ready` with `REVIEW_CLEAN`; a skipped required hosted
+review on a draft holds for a human with `HOSTED_REVIEW_SKIPPED`. Hosted review
+runs once per PR, so a completed hosted review of any diff satisfies it, but it
+never covers a diff the cross-family review has not seen. Drafts never merge or
+receive the human-merge label.
 
 Requests use the current fingerprint as their idempotency key, falling back to
 the head. Failed reviews retry with a fresh session while previous request
 identities remain protected. Follow-up review briefs require recovery of the
 previous report and include its findings in the new review context.
 `previousReviewHeadForPr` supplies `deltaFrom` when prior clean or
-blocking evidence covers a different diff. `currentReviewStatus` and
+blocking cross-family evidence, or a human GitHub review, covers a different diff. `currentReviewStatus` and
 `mergeEligibilityDecision` apply local verdict blockers only when their evidence
 covers the current diff. Migration refuses saved conformance that gated merge; see the table.
 Truncated review threads hold merge and the human-merge label.

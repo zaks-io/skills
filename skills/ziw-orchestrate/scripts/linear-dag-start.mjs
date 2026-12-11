@@ -11,6 +11,7 @@ import { readFileSync } from "node:fs";
 import { isMain, parseCli, runCli } from "./cli.mjs";
 import { linearDispatchScope, restrictLinearDag } from "./dispatch-scope.mjs";
 import { issueStateName, issueStateType } from "./linear-snapshot.mjs";
+import { riskLabelTier } from "./workflow-contract.mjs";
 
 const DEFAULT_DONE_STATES = ["done", "closed", "complete", "completed"];
 const DEFAULT_STARTABLE_STATES = ["todo"];
@@ -213,6 +214,7 @@ const startableBlockers = (node) =>
     !node.startableState && "not in configured startable state",
     !node.ready && "missing readiness label",
     !node.startableKind && "not kind-slice",
+    node.startableKind && !node.riskAssessed && "missing risk label",
     node.requiresEstimate && !node.hasEstimate && "missing required estimate",
     node.missingSections.length > 0 && "incomplete ticket body",
     node.activeClaim && "active claim exists",
@@ -287,6 +289,7 @@ export function linearDagStart(issuesInput = [], config = {}) {
       ready: readinessMatches(issue, config),
       startableState: startableStateMatches(issue, config),
       startableKind,
+      riskAssessed: riskLabelTier(issue.labels, config) !== null,
       activeClaim: hasActiveClaim(issue),
       openPr: hasOpenPr(issue),
       startable: false,
