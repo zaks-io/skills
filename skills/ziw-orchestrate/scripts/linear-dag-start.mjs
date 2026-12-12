@@ -8,10 +8,19 @@
 // { issues: [...] } object, or a raw issue array.
 
 import { readFileSync } from "node:fs";
+import {
+  hasActiveClaim,
+  hasOpenPr,
+  issuesWithDeliveryEvidence,
+  reconcileActiveDelivery,
+} from "./active-dispatches.mjs";
 import { isMain, parseCli, runCli } from "./cli.mjs";
 import { linearDispatchScope, restrictLinearDag } from "./dispatch-scope.mjs";
 import { issueStateName, issueStateType } from "./linear-snapshot.mjs";
+import { normalizePlannerModel } from "./planner-model.mjs";
 import { riskLabelTier } from "./workflow-contract.mjs";
+
+export { hasActiveClaim, hasOpenPr };
 
 const DEFAULT_DONE_STATES = ["done", "closed", "complete", "completed"];
 const DEFAULT_STARTABLE_STATES = ["todo"];
@@ -178,34 +187,6 @@ const startableKindMatches = (issue, config = {}) => {
 
   if (kindLabels.size === 0) return true;
   return kindLabels.has(explicitKind) || labels.some((label) => kindLabels.has(label));
-};
-
-export const hasActiveClaim = (issue) => issue?.activeClaim === true;
-
-const isOpenPr = (pr) => {
-  if (typeof pr === "string") return Boolean(pr.trim());
-  if (!pr || typeof pr !== "object") return false;
-  if (pr.open === false || pr.closed === true || pr.merged === true || pr.mergedAt) return false;
-  const state = normalize(pr?.state ?? pr?.status);
-  if (!state) return true;
-  return !["closed", "merged"].includes(state);
-};
-
-export const hasOpenPr = (issue) => {
-  if (
-    [issue?.pr, issue?.openPr, issue?.hasOpenPr, issue?.openPullRequest].some(
-      (value) => value === true || (value && typeof value !== "boolean" && isOpenPr(value)),
-    )
-  )
-    return true;
-  if (issue?.prOpen) return true;
-  if (issue?.prState && isOpenPr({ state: issue.prState, open: issue?.prOpen })) return true;
-  return [
-    ...toArray(issue?.openPrs),
-    ...toArray(issue?.openPullRequests),
-    ...toArray(issue?.pullRequests),
-    ...toArray(issue?.prs),
-  ].some(isOpenPr);
 };
 
 const startableBlockers = (node) =>
@@ -380,7 +361,7 @@ const readJson = (source, label) => {
   }
 };
 
-const main = async () => {
+const main = () => {
   const parsed = parseCli(process.argv.slice(2), {
     usage,
     allowPositionals: true,
@@ -391,7 +372,6 @@ const main = async () => {
   if (positional.length !== 1) throw new Error(`expected exactly one input\n${usage}`);
   const input = readJson(positional[0], "input");
   const config = { ...(input.config ?? {}), ...readJson(values.config, "--config") };
-  const { normalizePlannerModel } = await import("./planner-model.mjs");
   const rawSnapshot =
     input.snapshot ??
     (Array.isArray(input) || input.issues || input.nodes
@@ -401,8 +381,6 @@ const main = async () => {
     snapshot: rawSnapshot,
     state: { ...input.queue, ...input.state },
   });
-  const { reconcileActiveDelivery, issuesWithDeliveryEvidence } =
-    await import("./active-dispatches.mjs");
   const delivery = reconcileActiveDelivery({
     snapshot: model.snapshot,
     state: model.state,
@@ -422,4 +400,4 @@ const main = async () => {
   process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
 };
 
-if (isMain(import.meta.url)) runCli("linear-dag-start", main);
+if (import.meta.main ?? isMain(import.meta.url)) runCli("linear-dag-start", main);
