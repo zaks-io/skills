@@ -1,3 +1,4 @@
+import { terminalPr } from "./delivery-progress.mjs";
 import { issueStateName, linearIssueMatchesRoute } from "./linear-snapshot.mjs";
 
 const normalize = (value) =>
@@ -22,6 +23,35 @@ export function linearDispatchScope(snapshot = {}, state = {}) {
     (states.size === 0 || states.has(normalize(issueStateName(issue))));
 
   return { matchesCandidate, matchesReservation };
+}
+
+export function selectPullRequests(prs, issues, scope, requestedRefs, savedPrs = []) {
+  const savedByNumber = new Map(savedPrs.map((pr) => [pr.number, pr]));
+  const byRef = new Map(issues.map((issue) => [issue.issueRef, issue]));
+  const selected = (ref) => requestedRefs == null || requestedRefs.includes(ref);
+  const routed = (ref) => !byRef.has(ref) || scope.matchesReservation(byRef.get(ref));
+  const relevant = (ref) => selected(ref) && routed(ref);
+  const actionPullRequests = [];
+  const unconfirmed = [];
+  for (const pr of prs) {
+    const confirmed = new Set([pr.issueRef, ...pr.issueRefs].filter(Boolean));
+    const attached = pr.attachedIssueRefs.filter(relevant);
+    if (pr.attachedIssueRefs.length) {
+      if (!attached.length && ![...confirmed].some(relevant)) continue;
+    } else if (requestedRefs != null && ![...confirmed].some(selected)) continue;
+    // The collector unions saved and body links. Several explicit links are valid,
+    // but a new owner outside a previously recorded set needs confirmation.
+    const saved = savedByNumber.get(pr.number);
+    const prior = new Set(saved ? [saved.issueRef, ...saved.issueRefs].filter(Boolean) : []);
+    const ownershipChanged =
+      prior.size > 0 && !terminalPr(pr) && [...confirmed].some((ref) => !prior.has(ref));
+    if (ownershipChanged || attached.some((ref) => !confirmed.has(ref) || !byRef.has(ref))) {
+      unconfirmed.push(pr);
+      continue;
+    }
+    actionPullRequests.push(pr);
+  }
+  return { actionPullRequests, unconfirmed };
 }
 
 export function restrictLinearDag(dag, scope) {

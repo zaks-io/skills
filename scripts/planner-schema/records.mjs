@@ -218,6 +218,7 @@ export const definitions = {
           },
         },
       },
+      attachedIssues: { type: "array", items: { $ref: "#/definitions/issueReference" } },
       legacyPrAliases: false,
       prNumber: false,
       receiptId: false,

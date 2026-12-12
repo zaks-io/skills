@@ -17,7 +17,7 @@ import { retiredPr, savedPrHistory } from "./pr-history.mjs";
 import { issuesWithDeliveryEvidence, reconcileActiveDelivery } from "./active-dispatches.mjs";
 import { extractLinearIssues, linearDagStart } from "./linear-dag-start.mjs";
 import { issueStateName, issueStateType } from "./linear-snapshot.mjs";
-import { linearDispatchScope, restrictLinearDag } from "./dispatch-scope.mjs";
+import { linearDispatchScope, restrictLinearDag, selectPullRequests } from "./dispatch-scope.mjs";
 import {
   activeDeliveryFootprint,
   capacityDecision,
@@ -606,6 +606,7 @@ const prDisposition = (state, config, pr, issues) => {
           signal: "human",
           owner: "human",
           reason: "AWAITING_HUMAN_MERGE",
+          detail: decision.reason,
         },
       };
     return {
@@ -613,6 +614,7 @@ const prDisposition = (state, config, pr, issues) => {
       value: {
         target,
         kind: "route-human-merge",
+        detail: decision.reason,
         owner: "human",
         reason: /not configured/.test(decision.reason)
           ? "MERGE_AUTHORITY_MISSING"
@@ -685,12 +687,13 @@ export function planTick({
     ],
   });
   const pullRequests = delivery.pullRequests;
-  const actionPullRequests =
-    state.scopeIssueRefs == null
-      ? pullRequests
-      : pullRequests.filter((pr) =>
-          state.scopeIssueRefs.some((ref) => coversIssue(pr, ref, { includePossible: false })),
-        );
+  const { actionPullRequests, unconfirmed } = selectPullRequests(
+    pullRequests,
+    observedIssues,
+    scope,
+    state.scopeIssueRefs,
+    state.pullRequests,
+  );
   const activeDispatches = delivery.dispatches;
   const linearQueried =
     (snapshot.linear?.skipped == null && Array.isArray(snapshot.linear?.issues)) ||
@@ -838,7 +841,10 @@ export function planTick({
   const readyStatePromotions = toArray(state.tickets ?? snapshot.linear?.issues)
     .filter(scope.matchesCandidate)
     .filter(
-      (ticket) => !hasUnresolvedPreparation(ticket.issueRef) && !hasTerminalPr(ticket.issueRef),
+      (ticket) =>
+        !linearNodesById.get(ticket.issueRef)?.openPr &&
+        !hasUnresolvedPreparation(ticket.issueRef) &&
+        !hasTerminalPr(ticket.issueRef),
     )
     .map((ticket) => ({
       ticket: ticket.issueRef,
@@ -846,12 +852,10 @@ export function planTick({
     }));
 
   const reviewEvidence = toArray(state.reviewEvidenceChecks)
-    .filter(
-      (evidence) =>
-        state.scopeIssueRefs == null ||
-        (evidence.prNumber != null
-          ? actionPullRequests.some((pr) => pr.number === evidence.prNumber)
-          : state.scopeIssueRefs.includes(evidence.issueRef)),
+    .filter((evidence) =>
+      evidence.prNumber != null
+        ? actionPullRequests.some((pr) => pr.number === evidence.prNumber)
+        : state.scopeIssueRefs == null || state.scopeIssueRefs.includes(evidence.issueRef),
     )
     .map((evidence) => ({
       target: evidence.prNumber ?? evidence.issueRef,
@@ -883,7 +887,16 @@ export function planTick({
   const dispatchActions = [];
   const prActions = [];
   const waits = [];
-  const holds = [...excludedCandidates];
+  const holds = [
+    ...excludedCandidates,
+    ...unconfirmed.map((pr) => ({
+      target: targetForPr(pr),
+      reason: "PR_OWNERSHIP_UNCONFIRMED",
+      owner: "human",
+      resolution:
+        "Confirm which ticket this PR implements. Resolve conflicting links and record the confirmed association before replanning.",
+    })),
+  ];
   const warnings = diagnostics.map((diagnostic) => ({
     reason: diagnostic.code,
     path: diagnostic.path,
@@ -1000,29 +1013,33 @@ export function planTick({
       ...(decision.label ? { label: decision.label } : {}),
       ...(decision.headSha ? { headSha: decision.headSha } : {}),
     }));
-  const reopenedPrs = snapshot.prs.filter(
-    (pr) =>
-      !terminalPr(pr) &&
-      state.pullRequests.some((saved) => saved.number === pr.number && saved.closedResult),
-  );
-  const actions = [
-    ...dispatchActions,
-    ...labelActions,
-    ...prActions,
-    ...reopenedPrs.map((pr) => ({
-      target: `pr:${pr.number}`,
-      kind: "record-pr-state",
-      owner: "orchestrator",
-      reason: "PR_REOPENED",
-    })),
-  ];
+  const observations = [];
+  for (const pr of snapshot.prs.filter((pr) => !terminalPr(pr))) {
+    const saved = state.pullRequests.find((entry) => entry.number === pr.number);
+    const target = targetForPr(pr);
+    const linked = [pr.issueRef, ...pr.issueRefs].filter(Boolean);
+    const newlyLinked =
+      waits.some((wait) => wait.target === target) &&
+      linked.some(
+        (ref) =>
+          issueById.has(ref) && (!saved || !coversIssue(saved, ref, { includePossible: false })),
+      );
+    if (saved?.closedResult || newlyLinked)
+      observations.push({
+        target,
+        kind: "record-pr-state",
+        owner: "orchestrator",
+        reason: saved?.closedResult ? "PR_REOPENED" : "PR_LINK_CONFIRMED",
+      });
+  }
+  const actions = [...dispatchActions, ...labelActions, ...prActions, ...observations];
   const tickets = accountForScope({
     issues: trackedIssues,
     dag: linearDag,
     scope,
     state,
     config,
-    prs: actionPullRequests,
+    prs: [...actionPullRequests, ...unconfirmed],
     actions,
     waits,
     holds,

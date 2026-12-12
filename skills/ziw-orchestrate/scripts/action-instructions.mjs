@@ -39,5 +39,5 @@ export const actionInstructions = {
   "record-closed-pr":
     "Record the confirmed closed PR and terminal ticket revisions using record.stdin. This settles local history without changing the tracker or claiming a merge.",
   "record-pr-state":
-    "Record this observed reopened PR using record.stdin. This clears its old closed settlement so future ticks collect its terminal result.",
+    "Record this open PR and its confirmed ticket links using record.stdin before waiting. This clears any old closed settlement so future ticks collect its terminal result.",
 };

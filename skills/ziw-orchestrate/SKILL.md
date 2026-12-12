@@ -53,21 +53,22 @@ siblings. Worker limits can only lower configured capacity.
    current Git top-level. If a script fails, stop and report its error. A retired
    state format requires the printed migration command once.
 
-3. Execute each `actions` entry's `instruction`. Use its supplied skill, brief,
-   body file, ticket, PR, and target state; start implementation workers first.
+3. Before launching workers, check `tickets[].openPrs`, `waits`, `holds`, and
+   `warnings`. Surface human merge decisions with the ticket, PR URL, head,
+   and reason. For missing evidence, make one lookup and replan once.
+   Report unresolved gaps with their owners.
+4. Execute each `actions` entry's `instruction`. Use its supplied skill, brief,
+   body file, ticket, PR, and target state. Start implementation workers first.
    `prepare-ticket` invokes Triage on that ticket only and has no branch.
    Recollect after preparation before dispatching it.
-4. Save each confirmed launch or result immediately with the action's `record`
+5. Save each confirmed launch or result immediately with the action's `record`
    command or argument array. Replace placeholders with confirmed values and
    drop optional runtime identity flags that were not supplied. When
    `action.record.stdin` is present, pass that exact JSON to the command's stdin.
-   Later results
-   use the typed state subcommands in the recording guide. Recording does not
-   perform tracker or code-host actions.
-5. Read `tickets`, `waits`, `holds`, and `warnings`. For missing evidence, make
-   one lookup and replan once. Report unresolved gaps with their owners. Leave
-   ordinary waits for their stated signal. `delivered` accounts for every
-   selected ticket; a human merge remains a wait until confirmed and reconciled.
+   Later results use the typed state subcommands in the recording guide.
+   Recording does not perform tracker or code-host actions. Leave ordinary
+   waits for their stated signal. `delivered` accounts for every selected
+   ticket. A human merge remains a wait until confirmed and reconciled.
 6. Exit this tick. Resume on worker completion or code-host notifications using
    config's continuation method and the runtime's completion instructions.
    Schedule recurring ticks only when requested. If automatic continuation is

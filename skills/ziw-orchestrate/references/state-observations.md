@@ -12,11 +12,20 @@ cap. Omit either option on resume to preserve it; `default` restores its default
 Actions supply `instruction`, context, brief, and a typed `record` command.
 Run that command after confirming the result. If `action.record.stdin` exists,
 pass that exact JSON to its stdin to preserve PR identity for later merge collection.
+Run `record-pr-state` before waiting, even when checks or auto-merge are pending.
 Never invent runtime identities.
 
 Recover each saved session or receipt through config. Read its current run and
 retrieve its result before recording it. Delayed notifications may concern earlier runs. Recover launches interrupted before receipt storage through the
 runtime and claimed ticket. Unresolved evidence holds that ticket.
+
+## Confirm a PR link
+
+For `PR_OWNERSHIP_UNCONFIRMED`, show the ticket and PR to the owner. Ask which
+ticket the PR implements. Resolve conflicting links before resuming. After
+confirmation, use `record -` with the confirmed association, for example
+`{"pullRequests": [{"number": 42, "linkedIssues": [{"issueKey": "EXA-1"}]}]}`.
+An attachment alone cannot authorize review or merge.
 
 ## Worker and review example
 
@@ -73,4 +82,7 @@ and `hostedReviewByPr`. Patches have no `v` or `repo`; the state envelope does.
 When collection skips the tracker, supply a complete scoped `linearIssues` array
 with `issueKey` or `issueUuid`, `state`, `stateType`, `labels`, `footprint`,
 `updatedAt`, `blockedBy`, and `missingSections`.
-Include dependency facts without expanding scope. Tick again before readiness or merge actions.
+Check ticket attachments against this repo's live open PRs. Include confirmed
+matches as `pullRequests` in the same observation as shown above.
+Include dependency facts without expanding scope. Tick again before dispatch,
+readiness or merge actions.

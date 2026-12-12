@@ -33,6 +33,22 @@ An unresolved preparation result binds to the confirmed tracker revision. A
 a named hold instead of repeating preparation. A later revision permits a fresh
 assessment.
 
+Before dispatch, the collector batches open product PR URLs against
+[Linear's attachment filter](https://github.com/linear/linear/blob/master/packages/sdk/src/schema.graphql).
+This lookup runs independently of the ticket cache. Exact URL matches enter
+`attachedIssues` and reserve the ticket against duplicate starts. Only saved
+associations and explicit ticket links in the PR body enter `linkedIssues`.
+Multiple explicit links can share one PR. A selected, routed attachment without
+a matching explicit or saved link puts the open PR on a human hold. A new link
+outside the saved set also needs confirmation, even after detachment.
+The ticket summary shows its URL, branch and head so the owner can confirm the
+link. Attachments routed elsewhere cannot select PR actions for this repo.
+Human handoffs and waits carry the merge policy's reason.
+
+A newly confirmed link on a waiting PR emits `record-pr-state` once. The
+local observation preserves the association for the next terminal lookup,
+even if the PR body changes. The original wait stays visible on the ticket.
+
 Known PRs absent from the open list receive an authoritative terminal-status
 lookup. Confirmed merges require post-merge verification and tracker
 reconciliation; missing, closed-unmerged, and malformed responses never count as

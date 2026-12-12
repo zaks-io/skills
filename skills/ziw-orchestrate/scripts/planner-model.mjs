@@ -16,6 +16,7 @@ const identityNames = new Map(
     "prNumber",
     "previewId",
     "linkedIssues",
+    "attachedIssues",
     "scopeIssues",
     "candidateIssues",
   ].map((name) => [name.toLowerCase(), name]),
@@ -60,6 +61,7 @@ export function normalizePlannerModel({ snapshot = {}, state = {} } = {}) {
       issueKey: _issueKey,
       issueUuid: _issueUuid,
       linkedIssues: _linkedIssues,
+      attachedIssues: _attachedIssues,
       blockedBy: _blockedBy,
       ...metadata
     } = record;
@@ -146,6 +148,14 @@ export function normalizePlannerModel({ snapshot = {}, state = {} } = {}) {
     if (kind === "pr") {
       if (!Number.isInteger(record.number) || record.number < 1)
         throw new Error(`${path}: PR number required`);
+      // Reverse links reserve work even when the PR explicitly names a different ticket.
+      normalized.attachedIssueRefs = array(record.attachedIssues).map(
+        (reference, index) =>
+          catalog.resolve(reference, `${path}/attachedIssues/${index}`).issueRef,
+      );
+      normalized.possibleIssueRefs = [
+        ...new Set([...normalized.possibleIssueRefs, ...normalized.attachedIssueRefs]),
+      ];
       normalized.isDraft = Boolean(record.isDraft ?? record.draft ?? record.draftState === "draft");
       normalized.state = record.state ?? "open";
       normalized.open = record.open ?? true;

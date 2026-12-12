@@ -1,6 +1,6 @@
 ---
 name: ziw-implement
-description: Use to implement one tracker issue end to end. Makes the scoped change, runs its checks, opens a draft PR with ziw-pr, and hands it back for independent review.
+description: Use to implement one tracker issue end to end. Checks for an existing PR before starting work, verifies changes, and hands the draft PR back for independent review.
 argument-hint: "[issue-id-or-url]"
 ---
 
@@ -17,11 +17,17 @@ One ticket, the repo config, and the branch or worktree you were given.
 
 1. Read the ticket (use any supplied sidecar body file before fetching from the
    tracker), `AGENTS.md`, the config, and the docs the ticket cites.
-   If Orchestrate started you, the ticket is already claimed. If you were
-   invoked directly, check that the ticket is ready and has no open blockers,
-   then move it to `In Progress`.
-2. Work on the branch you were given, or create the ticket branch. Never work
-   in another session's worktree.
+   Orchestrate checks for existing work and claims the ticket before dispatch.
+2. When invoked directly, check ticket attachments and this repo's open PRs
+   before claiming or branching. Verify the exact ticket link, scope, and live
+   PR state. Follow pagination. A title or branch match alone needs confirmation.
+   For a matching open PR, report its URL, head, and remaining checks, reviews
+   or human approval. Stop unless asked to fix that PR on its existing branch.
+   Exclude unrelated PRs and check closed PRs for completed work.
+   For new work, confirm the ticket is ready and unblocked before moving it
+   to `In Progress`.
+   Use the assigned branch or create the ticket branch for new work only.
+   Never work in another session's worktree.
 3. Restate the outcome, scope, and acceptance criteria. Stop and ask if the
    ticket is unclear, contradicts itself, or needs a human decision.
 4. Make the change, following existing patterns. Add or update tests for the
