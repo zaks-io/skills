@@ -18,9 +18,9 @@ intake and ready states; include `Backlog` only when requested. Orchestrate's
 
 ## Steps
 
-1. Read any readable sidecar body file instead of re-fetching; otherwise fetch a
-   selected ticket once (following the workflow contract's Linear read rule). For
-   a queue, run the scoped snapshot into a git-ignored directory (such as `.ziw/`):
+1. Read the selected ticket's sidecar body if readable. Otherwise fetch it
+   once per the workflow contract. For queues, save the scoped snapshot in a
+   git-ignored directory:
 
    ```sh
    mkdir -p .ziw
@@ -30,10 +30,9 @@ intake and ready states; include `Backlog` only when requested. Orchestrate's
      --bodies-dir .ziw/bodies > .ziw/triage-snapshot.json
    ```
 
-   Read ticket bodies from `.ziw/bodies/<KEY>.md` instead of calling tracker
-   `get_issue`. If collection fails or skips the tracker, read the scope once
-   with tracker tools. Leave active tickets, tickets with PRs, duplicates, and
-   tickets outside scope unchanged. Orchestrate owns active work.
+   Read `.ziw/bodies/<KEY>.md` instead of calling `get_issue`. If collection
+   fails or skips the tracker, read the scope once with tracker tools. Skip
+   active tickets, tickets with PRs, duplicates, and out-of-scope tickets.
 
 2. For a ticket with a clear outcome and acceptance criteria, inspect bounded,
    relevant repository code, tests, config, and existing commands to fill
@@ -56,10 +55,12 @@ intake and ready states; include `Backlog` only when requested. Orchestrate's
    to intake. Include the exact missing evidence when technical preparation
    cannot finish.
 
-4. Before writing a body edit based on a snapshot, verify the ticket's current
-   `updatedAt` still matches the snapshot (re-read and reconcile if it changed).
-   Combine body and evidenced metadata fixes into one update per ticket, and
-   confirm its final `updatedAt` from the update response (or one read if omitted).
+4. Before snapshot-based body edits, compare current and snapshot `updatedAt`.
+   Re-read and reconcile any change. Combine body and evidenced metadata fixes
+   in one update per ticket. Accept the reply unless `updatedAt` is missing or
+   hasn't advanced, or returned fields contradict the edit. In those cases, re-read
+   only that ticket once. If you cannot confirm the changes
+   and a newer `updatedAt`, report uncertainty without replaying the patch.
 5. For a queue, refresh its snapshot and run
    `<skill-dir>/../ziw-orchestrate/scripts/linear-dag-start.mjs` on it, or on the
    refreshed tracker JSON array. Report cycles and blockers with an owner.
