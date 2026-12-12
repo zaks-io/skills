@@ -59,7 +59,7 @@ intake and ready states; include `Backlog` only when requested. Orchestrate's
    Re-read and reconcile any change. Combine body and evidenced metadata fixes
    in one update per ticket. Accept the reply unless `updatedAt` is missing or
    hasn't advanced, or returned fields contradict the edit. In those cases, re-read
-   only that ticket once before any retry. If you cannot confirm the changes
+   only that ticket once. If you cannot confirm the changes
    and a newer `updatedAt`, report uncertainty without replaying the patch.
 5. For a queue, refresh its snapshot and run
    `<skill-dir>/../ziw-orchestrate/scripts/linear-dag-start.mjs` on it, or on the
