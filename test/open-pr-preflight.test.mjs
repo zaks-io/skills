@@ -301,3 +301,35 @@ for (const [reason, change] of [
     assert.equal(merged.actions[0].verifyPostMerge, true);
   });
 }
+
+const twoLinks =
+  "Fixes https://linear.app/example/issue/EXA-1\nFollow-up: https://linear.app/example/issue/EXA-2";
+for (const scope of [null, ["EXA-1"], ["EXA-1", "EXA-2"]]) {
+  test("several explicit PR links do not conflict in scope " + JSON.stringify(scope), (t) => {
+    const tick = fixture(t, { scope, risk: "risk-low" });
+    const plan = tick({ change: { body: twoLinks }, pages: [page([])] });
+    assert.ok(plan.actions.some((a) => a.kind === "arm-auto-merge" && a.target === "pr:42"));
+  });
+}
+
+test("attachments matching an explicitly saved multi-ticket PR do not block it", (t) => {
+  const tick = fixture(t, {
+    risk: "risk-low",
+    saved: [{ number: 42, linkedIssues: [{ issueKey: "EXA-1" }, { issueKey: "EXA-2" }] }],
+  });
+  const plan = tick({ change: { body: twoLinks } });
+  assert.ok(plan.actions.some((a) => a.kind === "arm-auto-merge"));
+});
+
+test("an out-of-route attachment does not veto a confirmed local PR", (t) => {
+  const tick = fixture(t, { scope: null, route: "example/other", risk: "risk-low" });
+  const plan = tick({ change: { body: "Fixes https://linear.app/example/issue/EXA-2" } });
+  assert.ok(plan.actions.some((a) => a.kind === "arm-auto-merge"));
+});
+
+test("an attachment outside the selected scope does not veto the selected PR", (t) => {
+  const tick = fixture(t, { scope: ["EXA-2"], risk: "risk-low" });
+  const plan = tick({ change: { body: "Fixes https://linear.app/example/issue/EXA-2" } });
+  assert.ok(plan.actions.some((a) => a.kind === "arm-auto-merge"));
+  assert.deepEqual(dispatched(plan), []);
+});

@@ -692,6 +692,7 @@ export function planTick({
     observedIssues,
     scope,
     state.scopeIssueRefs,
+    state.pullRequests,
   );
   const activeDispatches = delivery.dispatches;
   const linearQueried =

@@ -38,7 +38,9 @@ Before dispatch, the collector batches open product PR URLs against
 This lookup runs independently of the ticket cache. Exact URL matches enter
 `attachedIssues` and reserve the ticket against duplicate starts. Only saved
 associations and explicit ticket links in the PR body enter `linkedIssues`.
-An attachment alone or conflicting links put the open PR on a human hold.
+Multiple explicit links can share one PR. A selected, routed attachment without
+a matching explicit or saved link puts the open PR on a human hold. A new link
+outside the saved set also needs confirmation, even after detachment.
 The ticket summary shows its URL, branch and head so the owner can confirm the
 link. Attachments routed elsewhere cannot select PR actions for this repo.
 Human handoffs and waits carry the merge policy's reason.
