@@ -316,6 +316,10 @@ globalThis.fetch = async (url, init) => {
 
   const logged = readFileSync(requestLog, "utf8").trim().split("\n").map(JSON.parse);
   assert.equal(logged.length, 5, "1 batched issue + 1 page1 + 1 --after page2 + 2 --all pages");
+  assert.match(
+    logged[0].query,
+    /attachments\(.*github\.com.*\/pull\/.*\)\s*\{\s*pageInfo.*\s*nodes \{ url \}/,
+  );
   assert.match(logged[0].query, /comments\(first: 50\)/);
   assert.deepEqual(logged[0].variables.filter.and[1], { number: { in: [12, 99] } });
   assert.deepEqual(logged[1].variables.limit, 25);

@@ -14,6 +14,7 @@ import {
   resolveLinearEndpoint,
 } from "./linear-graphql.mjs";
 import { assertDistinctCachePath, linearCachePath } from "./linear-cache.mjs";
+import { linkOpenPrAttachments } from "./linear-batch.mjs";
 import { loadLinearSnapshot } from "./linear-snapshot.mjs";
 import { localWorktrees } from "./worktree-snapshot.mjs";
 import { isLiveWorker } from "./worker-lifecycle.mjs";
@@ -497,6 +498,10 @@ query($owner: String!, $name: String!, $limit: Int!, $after: String) {
       : (options.linearCache ??
         linearCachePath({ endpoint, selector: linearTeam, credentialScope }));
     try {
+      await linkOpenPrAttachments(
+        linearGraphqlRequest,
+        openPrs.filter((pr) => !pr.isDependencyBot),
+      );
       linear = await loadLinearSnapshot({
         request: linearGraphqlRequest,
         selector: linearTeam,

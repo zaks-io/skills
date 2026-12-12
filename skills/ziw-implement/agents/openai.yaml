@@ -1,6 +1,6 @@
 interface:
   display_name: "Implement"
   short_description: "Implement, verify, and PR"
-  default_prompt: "Use $ziw-implement to implement this issue within its scope, run its checks, and open a draft PR for independent review."
+  default_prompt: "Use $ziw-implement to check for an existing PR before starting this issue, report blockers, and hand verified changes back for independent review."
 policy:
   allow_implicit_invocation: true

@@ -454,6 +454,20 @@ test("an external merge is verified and reconciled exactly once", () => {
   assert.ok(failed.holds.some((hold) => hold.reason === "POST_MERGE_CHECK_FAILED"));
 });
 
+test("an open draft blocks a second start and intake promotion without claiming approval", () => {
+  const issue = ticket("EXA-1", { state: "Triage", stateType: "triage" });
+  const result = plan([issue], {
+    prs: [{ ...approvedPr, isDraft: true, labels: [], latestReviews: {} }],
+    state: { scopeIssues: [{ issueKey: "EXA-1" }], startableTickets: [issue] },
+  });
+  assert.deepEqual(
+    result.actions.map((action) => action.kind),
+    ["request-review"],
+  );
+  assert.equal(result.tickets[0].openPrs[0].number, 42);
+  assert.equal(result.tickets[0].reason, "REVIEW_REQUIRED");
+});
+
 for (const stateName of ["Todo", "Backlog"]) {
   test(`terminal PR prevents dispatch and promotion from ${stateName}`, () => {
     const issue = ticket("EXA-1", { state: stateName });
@@ -475,6 +489,7 @@ for (const stateName of ["Todo", "Backlog"]) {
           ["dispatch", "promote-ready", "prepare-ticket"].includes(action.kind),
         ),
       );
+      assert.equal(result.tickets[0].openPrs, undefined);
       if (terminalState === "merged") assert.equal(result.actions[0].kind, "reconcile-merged-pr");
       else assert.ok(result.holds.some((hold) => hold.reason === "PR_CLOSED_UNMERGED"));
     }

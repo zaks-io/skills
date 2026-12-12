@@ -33,6 +33,13 @@ An unresolved preparation result binds to the confirmed tracker revision. A
 a named hold instead of repeating preparation. A later revision permits a fresh
 assessment.
 
+Before dispatch, the collector batches open product PR URLs against
+[Linear's attachment filter](https://github.com/linear/linear/blob/master/packages/sdk/src/schema.graphql).
+Exact URL matches join saved links and ticket links in PR bodies. This lookup
+runs independently of the ticket cache. Closed PRs and other repositories do
+not enter through it. The ticket summary lists confirmed open PRs, and human
+handoffs and waits carry the merge policy's reason.
+
 Known PRs absent from the open list receive an authoritative terminal-status
 lookup. Confirmed merges require post-merge verification and tracker
 reconciliation; missing, closed-unmerged, and malformed responses never count as

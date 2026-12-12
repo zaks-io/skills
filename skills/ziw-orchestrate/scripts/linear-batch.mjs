@@ -194,6 +194,10 @@ query($filter: IssueFilter!, $after: String) {
       state { name type }
       labels { nodes { name } }
       assignee { displayName }
+      attachments(first: 20, filter: { url: { startsWith: "https://github.com/", contains: "/pull/" } }) {
+        pageInfo { hasNextPage endCursor }
+        nodes { url }
+      }
       relations(first: 50) { nodes { type relatedIssue { id identifier state { name type } } } }
       inverseRelations(first: 50) { nodes { type issue { id identifier state { name type } } } }${commentsField}
     }
@@ -335,4 +339,44 @@ query($filter: IssueFilter!, $limit: Int!, $after: String) {
     hasNextPage: all ? false : hasNextPage,
     endCursor: all ? null : endCursor,
   };
+}
+
+// Attachments can change independently of the cached ticket body.
+export async function linkOpenPrAttachments(request, openPrs) {
+  const query = `query($urls: [String!]!, $after: String) {
+    attachments(first: 100, after: $after, filter: { url: { in: $urls } }) {
+      pageInfo { hasNextPage endCursor }
+      nodes { url issue { identifier } }
+    }
+  }`;
+  for (let offset = 0; offset < openPrs.length; offset += 50) {
+    const batch = openPrs.slice(offset, offset + 50);
+    if (batch.some((pr) => !pr.url)) throw new Error("GitHub returned an open PR without a URL");
+    const byUrl = new Map(batch.map((pr) => [pr.url, pr]));
+    const urls = [...byUrl.keys()];
+    const cursors = new Set();
+    let after = null;
+    while (true) {
+      const response = await request({ query, variables: { urls, after } });
+      const page = response?.data?.attachments;
+      if (!Array.isArray(page?.nodes) || typeof page.pageInfo?.hasNextPage !== "boolean")
+        throw new Error("Linear returned an incomplete PR attachment connection");
+      for (const attachment of page.nodes) {
+        if (!attachment?.url) throw new Error("Linear returned a PR attachment without a URL");
+        const pr = byUrl.get(attachment.url);
+        if (!pr) continue;
+        const issueKey = attachment.issue?.identifier;
+        if (typeof issueKey !== "string" || !ISSUE_KEY_PATTERN.test(issueKey))
+          throw new Error(`Linear returned an invalid ticket for PR #${pr.number}`);
+        const key = issueKey.toUpperCase();
+        if (!pr.linkedIssues.some((ref) => ref.issueKey?.toUpperCase() === key))
+          pr.linkedIssues.push({ issueKey: key });
+      }
+      if (!page.pageInfo.hasNextPage) break;
+      after = page.pageInfo.endCursor;
+      if (!after || cursors.has(after))
+        throw new Error("Linear PR attachments reported a missing or repeated pagination cursor");
+      cursors.add(after);
+    }
+  }
 }

@@ -73,4 +73,8 @@ and `hostedReviewByPr`. Patches have no `v` or `repo`; the state envelope does.
 When collection skips the tracker, supply a complete scoped `linearIssues` array
 with `issueKey` or `issueUuid`, `state`, `stateType`, `labels`, `footprint`,
 `updatedAt`, `blockedBy`, and `missingSections`.
-Include dependency facts without expanding scope. Tick again before readiness or merge actions.
+Check ticket attachments against this repo's live open PRs. Include confirmed
+matches as `pullRequests` in the same observation, for example
+`"pullRequests": [{"number": 42, "linkedIssues": [{"issueKey": "EXA-1"}]}]`.
+Include dependency facts without expanding scope. Tick again before dispatch,
+readiness or merge actions.

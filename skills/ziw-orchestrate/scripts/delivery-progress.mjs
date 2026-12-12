@@ -171,8 +171,19 @@ export function accountForScope({
     const issue = byRef.get(ref);
     const node = nodes.get(ref);
     const linkedPrs = prs.filter((pr) => coversIssue(pr, ref, { includePossible: false }));
+    const openPrs = linkedPrs
+      .filter(
+        (pr) => pr.open && !terminalPr(pr) && !pr.closed && !pr.mergedAt && !pr.isDependencyBot,
+      )
+      .map(({ number, url, headRefName, branch, headSha }) => ({
+        number,
+        url,
+        branch: headRefName ?? branch,
+        headSha,
+      }));
     const targets = new Set([target, ...linkedPrs.map((pr) => `pr:${pr.number}`)]);
     const relevant = (items) => items.filter((item) => targets.has(item.target));
+    const pending = relevant(actions);
     const pushHold = (reason, owner, extra = {}) => {
       const existing = holds.find((hold) => hold.target === target);
       if (existing) return existing;
@@ -187,8 +198,8 @@ export function accountForScope({
     // A finished ticket needs no scope decision, though its PRs and workers still report.
     else if (!terminalIssue(issue, config) && !scope.matchesReservation(issue))
       item = pushHold("OUT_OF_SCOPE", "human");
-    else if (relevant(actions).length) {
-      item = relevant(actions)[0];
+    else if (pending.length) {
+      item = pending.find((action) => action.kind === "route-human-merge") ?? pending[0];
       status = "actionable";
     } else if (relevant(waits).length) {
       item = relevant(waits)[0];
@@ -265,6 +276,7 @@ export function accountForScope({
     progress.push({
       target,
       status: status ?? "blocked",
+      ...(openPrs.length ? { openPrs } : {}),
       reason: item.reason,
       ...(item.owner ? { owner: item.owner } : {}),
       ...(item.blockedBy ? { blockedBy: item.blockedBy } : {}),

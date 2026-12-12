@@ -606,6 +606,7 @@ const prDisposition = (state, config, pr, issues) => {
           signal: "human",
           owner: "human",
           reason: "AWAITING_HUMAN_MERGE",
+          detail: decision.reason,
         },
       };
     return {
@@ -613,6 +614,7 @@ const prDisposition = (state, config, pr, issues) => {
       value: {
         target,
         kind: "route-human-merge",
+        detail: decision.reason,
         owner: "human",
         reason: /not configured/.test(decision.reason)
           ? "MERGE_AUTHORITY_MISSING"
@@ -838,7 +840,10 @@ export function planTick({
   const readyStatePromotions = toArray(state.tickets ?? snapshot.linear?.issues)
     .filter(scope.matchesCandidate)
     .filter(
-      (ticket) => !hasUnresolvedPreparation(ticket.issueRef) && !hasTerminalPr(ticket.issueRef),
+      (ticket) =>
+        !linearNodesById.get(ticket.issueRef)?.openPr &&
+        !hasUnresolvedPreparation(ticket.issueRef) &&
+        !hasTerminalPr(ticket.issueRef),
     )
     .map((ticket) => ({
       ticket: ticket.issueRef,
