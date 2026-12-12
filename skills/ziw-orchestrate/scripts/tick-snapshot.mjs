@@ -502,6 +502,14 @@ query($owner: String!, $name: String!, $limit: Int!, $after: String) {
         linearGraphqlRequest,
         openPrs.filter((pr) => !pr.isDependencyBot),
       );
+      const prReferences = prs.flatMap((pr, index) =>
+        ["linkedIssues", "attachedIssues"].flatMap((field) =>
+          (pr[field] ?? []).map((reference, position) => ({
+            reference,
+            path: `snapshot/prs/${index}/${field}/${position}`,
+          })),
+        ),
+      );
       linear = await loadLinearSnapshot({
         request: linearGraphqlRequest,
         selector: linearTeam,
@@ -514,15 +522,13 @@ query($owner: String!, $name: String!, $limit: Int!, $after: String) {
         ...(options.bodiesDir ? { bodiesDir: options.bodiesDir } : {}),
         issueRefs: [
           ...receiptReferences.issueRefs,
-          ...prs.flatMap((pr) => pr.linkedIssues),
+          ...prReferences.map(({ reference }) => reference),
           ...argValues("--linear-issue-key").map((issueKey) => ({ issueKey })),
           ...argValues("--linear-issue-uuid").map((issueUuid) => ({ issueUuid })),
         ],
         issueRefPaths: [
           ...receiptReferences.issueRefPaths,
-          ...prs.flatMap((pr, index) =>
-            pr.linkedIssues.map((_, position) => `snapshot/prs/${index}/linkedIssues/${position}`),
-          ),
+          ...prReferences.map(({ path }) => path),
           ...argValues("--linear-issue-key").map((_, index) => `--linear-issue-key/${index}`),
           ...argValues("--linear-issue-uuid").map((_, index) => `--linear-issue-uuid/${index}`),
         ],

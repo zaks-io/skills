@@ -369,8 +369,8 @@ export async function linkOpenPrAttachments(request, openPrs) {
         if (typeof issueKey !== "string" || !ISSUE_KEY_PATTERN.test(issueKey))
           throw new Error(`Linear returned an invalid ticket for PR #${pr.number}`);
         const key = issueKey.toUpperCase();
-        if (!pr.linkedIssues.some((ref) => ref.issueKey?.toUpperCase() === key))
-          pr.linkedIssues.push({ issueKey: key });
+        const attached = (pr.attachedIssues ??= []);
+        if (!attached.some((ref) => ref.issueKey === key)) attached.push({ issueKey: key });
       }
       if (!page.pageInfo.hasNextPage) break;
       after = page.pageInfo.endCursor;

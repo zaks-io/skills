@@ -35,10 +35,17 @@ assessment.
 
 Before dispatch, the collector batches open product PR URLs against
 [Linear's attachment filter](https://github.com/linear/linear/blob/master/packages/sdk/src/schema.graphql).
-Exact URL matches join saved links and ticket links in PR bodies. This lookup
-runs independently of the ticket cache. Closed PRs and other repositories do
-not enter through it. The ticket summary lists confirmed open PRs, and human
-handoffs and waits carry the merge policy's reason.
+This lookup runs independently of the ticket cache. Exact URL matches enter
+`attachedIssues` and reserve the ticket against duplicate starts. Only saved
+associations and explicit ticket links in the PR body enter `linkedIssues`.
+An attachment alone or conflicting links put the open PR on a human hold.
+The ticket summary shows its URL, branch and head so the owner can confirm the
+link. Attachments routed elsewhere cannot select PR actions for this repo.
+Human handoffs and waits carry the merge policy's reason.
+
+A newly confirmed link on a waiting PR emits `record-pr-state` once. The
+local observation preserves the association for the next terminal lookup,
+even if the PR body changes. The original wait stays visible on the ticket.
 
 Known PRs absent from the open list receive an authoritative terminal-status
 lookup. Confirmed merges require post-merge verification and tracker

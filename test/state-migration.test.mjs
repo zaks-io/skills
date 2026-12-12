@@ -84,6 +84,14 @@ for (const name of fs
               actions: input.expected.actions.map(({ deltaFrom, ...action }) => action),
             }
           : input.expected;
+    // A review receipt identifies the PR but cannot restore its ticket after an external merge.
+    if (["request-aliases.json", "review-pending.json"].includes(name))
+      expected.actions.push({
+        target: "pr:12",
+        kind: "record-pr-state",
+        owner: "orchestrator",
+        reason: "PR_LINK_CONFIRMED",
+      });
     assert.deepEqual(decisions(planTick({ ...input, state })), expected);
   });
 }

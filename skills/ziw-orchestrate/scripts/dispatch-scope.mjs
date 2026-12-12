@@ -1,3 +1,4 @@
+import { terminalPr } from "./delivery-progress.mjs";
 import { issueStateName, linearIssueMatchesRoute } from "./linear-snapshot.mjs";
 
 const normalize = (value) =>
@@ -22,6 +23,31 @@ export function linearDispatchScope(snapshot = {}, state = {}) {
     (states.size === 0 || states.has(normalize(issueStateName(issue))));
 
   return { matchesCandidate, matchesReservation };
+}
+
+export function selectPullRequests(prs, issues, scope, requestedRefs) {
+  const byRef = new Map(issues.map((issue) => [issue.issueRef, issue]));
+  const selected = (ref) => requestedRefs == null || requestedRefs.includes(ref);
+  const routed = (ref) => !byRef.has(ref) || scope.matchesReservation(byRef.get(ref));
+  const actionPullRequests = [];
+  const unconfirmed = [];
+  for (const pr of prs) {
+    const confirmed = new Set([pr.issueRef, ...pr.issueRefs].filter(Boolean));
+    const attached = pr.attachedIssueRefs;
+    const refs = [...new Set([...confirmed, ...attached])];
+    if (requestedRefs != null && !refs.some(selected)) continue;
+    if (attached.length && !refs.some((ref) => selected(ref) && routed(ref))) continue;
+    // A saved link and a changed PR body can still disagree after the attachment disappears.
+    if (
+      (!terminalPr(pr) && refs.length > 1) ||
+      (attached.length && (!confirmed.size || !byRef.has(refs[0])))
+    ) {
+      unconfirmed.push(pr);
+      continue;
+    }
+    actionPullRequests.push(pr);
+  }
+  return { actionPullRequests, unconfirmed };
 }
 
 export function restrictLinearDag(dag, scope) {

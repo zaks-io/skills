@@ -170,7 +170,10 @@ export function accountForScope({
     const target = `ticket:${ref}`;
     const issue = byRef.get(ref);
     const node = nodes.get(ref);
-    const linkedPrs = prs.filter((pr) => coversIssue(pr, ref, { includePossible: false }));
+    const linkedPrs = prs.filter(
+      (pr) =>
+        coversIssue(pr, ref, { includePossible: false }) || pr.attachedIssueRefs.includes(ref),
+    );
     const openPrs = linkedPrs
       .filter(
         (pr) => pr.open && !terminalPr(pr) && !pr.closed && !pr.mergedAt && !pr.isDependencyBot,
@@ -183,7 +186,7 @@ export function accountForScope({
       }));
     const targets = new Set([target, ...linkedPrs.map((pr) => `pr:${pr.number}`)]);
     const relevant = (items) => items.filter((item) => targets.has(item.target));
-    const pending = relevant(actions);
+    const pending = relevant(actions).filter((action) => action.kind !== "record-pr-state");
     const pushHold = (reason, owner, extra = {}) => {
       const existing = holds.find((hold) => hold.target === target);
       if (existing) return existing;
