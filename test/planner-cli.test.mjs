@@ -83,6 +83,51 @@ for (const name of [
     assert.match(linkedBad.stderr, /unknown-option/);
   });
 
+test("linear-dag-start prints one DAG through the triage skill's sibling link", (t) => {
+  const { directory } = fixture(t);
+  const skills = path.join(directory, ".claude/skills");
+  mkdirSync(skills, { recursive: true });
+  symlinkSync(path.dirname(scripts), path.join(skills, "ziw-orchestrate"));
+  symlinkSync(path.resolve("skills/ziw-triage"), path.join(skills, "ziw-triage"));
+  const linked = ".claude/skills/ziw-triage/../ziw-orchestrate/scripts/linear-dag-start.mjs";
+  const input = JSON.stringify({
+    issues: [
+      {
+        issueKey: "LIN-1",
+        labels: ["kind-slice", "risk-normal", "ready-for-agent"],
+        stateType: "unstarted",
+      },
+    ],
+  });
+  const options = { cwd: directory, encoding: "utf8", input };
+  const direct = run("linear-dag-start.mjs", ["-"], options);
+  assert.equal(direct.status, 0, direct.stderr);
+  const dag = JSON.parse(direct.stdout);
+  assert.deepEqual(dag.starts, ["LIN-1"]);
+  assert.deepEqual(dag.frontier, ["LIN-1"]);
+  for (const flags of [[], ["--preserve-symlinks-main"]]) {
+    const args = [...flags, linked, "-"];
+    const result = spawnSync(process.execPath, args, options);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, direct.stdout);
+    assert.equal(result.stderr, "");
+    const bad = spawnSync(process.execPath, args, { ...options, input: "{" });
+    assert.equal(bad.status, 1);
+    assert.match(bad.stderr, /cannot read input/);
+  }
+});
+
+test("importing linear-dag-start from stdin does not run the CLI", () => {
+  const result = spawnSync(process.execPath, ["--input-type=module", "-"], {
+    encoding: "utf8",
+    input:
+      'import { linearDagStart } from "./skills/ziw-orchestrate/scripts/linear-dag-start.mjs";',
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, "");
+  assert.equal(result.stderr, "");
+});
+
 test("linear-graphql still accepts -q as the --query alias", (t) => {
   const { directory } = fixture(t);
   const result = run("linear-graphql.mjs", ["query", "-q", "query { viewer { id } }"], {

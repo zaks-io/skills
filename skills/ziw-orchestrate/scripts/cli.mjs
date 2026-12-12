@@ -3,7 +3,9 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
 export function isMain(url) {
-  return Boolean(process.argv[1]) && url === pathToFileURL(realpathSync(process.argv[1])).href;
+  const entry = process.argv[1];
+  if (!entry || entry === "-") return false;
+  return url === pathToFileURL(entry).href || url === pathToFileURL(realpathSync(entry)).href;
 }
 export function parseCli(args, { usage, options = {}, allowPositionals = false }) {
   let parsed;

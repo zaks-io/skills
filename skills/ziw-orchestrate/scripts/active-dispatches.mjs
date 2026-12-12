@@ -1,4 +1,3 @@
-import { hasActiveClaim, hasOpenPr } from "./linear-dag-start.mjs";
 import { coversIssue, sameValue } from "./delivery-identity.mjs";
 import { isLiveWorker as isLiveDispatch } from "./worker-lifecycle.mjs";
 
@@ -18,6 +17,35 @@ const isOpenProductPr = (pr) =>
   pr?.merged !== true &&
   !pr?.mergedAt &&
   !["closed", "merged"].includes(normalize(pr?.state ?? pr?.status));
+
+export const hasActiveClaim = (issue) => issue?.activeClaim === true;
+
+const isOpenPr = (pr) => {
+  if (typeof pr === "string") return Boolean(pr.trim());
+  if (!pr || typeof pr !== "object") return false;
+  if (pr.open === false || pr.closed === true || pr.merged === true || pr.mergedAt) return false;
+  const state = normalize(pr?.state ?? pr?.status);
+  if (!state) return true;
+  return !["closed", "merged"].includes(state);
+};
+
+export const hasOpenPr = (issue) => {
+  if (
+    [issue?.pr, issue?.openPr, issue?.hasOpenPr, issue?.openPullRequest].some(
+      (value) => value === true || (value && typeof value !== "boolean" && isOpenPr(value)),
+    )
+  )
+    return true;
+  if (issue?.prOpen) return true;
+  if (issue?.prState && isOpenPr({ state: issue.prState, open: issue?.prOpen })) return true;
+  return [
+    ...toArray(issue?.openPrs),
+    ...toArray(issue?.openPullRequests),
+    ...toArray(issue?.pullRequests),
+    ...toArray(issue?.prs),
+  ].some(isOpenPr);
+};
+
 const isActiveLinearClaim = (issue) =>
   !["completed", "canceled", "duplicate"].includes(
     normalize(issue?.stateType ?? issue?.state?.type),
