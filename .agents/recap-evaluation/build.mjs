@@ -15,7 +15,7 @@ function stubBranchPR(bin, pr) {
     `#!/bin/sh
 case "$*" in
   "api --paginate --slurp graphql "*) exec "$(dirname "$0")/overlap" ;;
-  "api graphql "*MERGED*mergedAt*baseRefName*reviewThreads*) cat <<'JSON'
+  "api graphql "*MERGED*mergedAt*baseRefName*baseRefOid*reviewThreads*) cat <<'JSON'
 ${JSON.stringify(response)}
 JSON
     ;;
@@ -44,6 +44,7 @@ function pull(repo, id) {
     state: id === "04" ? "MERGED" : "OPEN",
     mergedAt: null,
     baseRefName,
+    baseRefOid: runGit(repo, "rev-parse", `origin/${baseRefName}`),
     history: { totalCount: nodes.length, nodes },
     isDraft: draft,
     headRepository: { nameWithOwner: "example/labels" },
@@ -81,6 +82,7 @@ export function build(id) {
   );
   if (id === "06") runGit(repo, "push", "origin", "HEAD~2:refs/heads/feat/caps");
   const pr = id === "02" ? null : pull(repo, id);
+  if (id === "06") runGit(repo, "update-ref", "refs/remotes/origin/feat/caps", "HEAD~3");
   if (pr) runGit(repo, "push", "origin", `${pr.headRefOid}:refs/heads/feat/labels`);
   if (id === "04") {
     runGit(origin, "merge", "--no-ff", "feat/labels", "-m", "Merge PR #28");

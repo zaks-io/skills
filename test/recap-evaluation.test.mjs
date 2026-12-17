@@ -74,9 +74,12 @@ test("Recap green PR checks exclude one local commit", (t) => {
   assert.equal(pr.commits.nodes[0].commit.statusCheckRollup.state, "SUCCESS");
 });
 
-test("Recap stacked range excludes parent work", (t) => {
+test("Recap stacked range excludes parent work despite a stale tracking ref", (t) => {
   const { repo, pr, digest } = evidence(t, "06");
-  const base = runGit(repo, "merge-base", "HEAD", `origin/${pr.baseRefName}`);
+  const stale = runGit(repo, "merge-base", "HEAD", `origin/${pr.baseRefName}`);
+  assert.equal(runGit(repo, "rev-list", "--count", `${stale}..HEAD`), "3");
+  runGit(repo, "--no-lazy-fetch", "cat-file", "-e", `${pr.baseRefOid}^{commit}`);
+  const base = runGit(repo, "merge-base", "HEAD", pr.baseRefOid);
   assert.equal(digest.ahead, 3);
   assert.equal(runGit(repo, "rev-list", "--count", `${base}..HEAD`), "2");
 });

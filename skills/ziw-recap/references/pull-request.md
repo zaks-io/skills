@@ -11,7 +11,7 @@ query($owner:String!, $name:String!, $branch:String!) {
     nameWithOwner
     pullRequests(headRefName:$branch, states:[OPEN,MERGED,CLOSED], first:10, orderBy:{field:UPDATED_AT,direction:DESC}) {
       nodes {
-        number url title body state mergedAt isDraft baseRefName
+        number url title body state mergedAt isDraft baseRefName baseRefOid
         headRepository { nameWithOwner } headRefOid reviewDecision
         labels(first:100) { nodes { name } }
         reviewThreads(first:100) { totalCount nodes { isResolved } }
@@ -40,9 +40,9 @@ say the checkout lacks it and summarize the missing commits. If direction remain
 unclear, report the mismatch without guessing.
 
 For a nondefault `baseRefName`, say the branch is stacked on that base.
-Use `git merge-base HEAD origin/<baseRefName>` instead of the digest's
-`base` for branch history and diff. If unavailable, report the gap without
-crediting parent commits.
+Check `git --no-lazy-fetch cat-file -e '<baseRefOid>^{commit}'`. If present,
+use `git merge-base HEAD <baseRefOid>` for history and diff. Otherwise
+report the attribution gap without fetching or crediting parent commits.
 
 A merged PR shipped its changes. Give the merge date and distinguish any
 remaining local work. A closed, unmerged PR does not prove shipment.
