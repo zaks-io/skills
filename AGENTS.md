@@ -25,6 +25,7 @@ content.
   (roles, lifecycle, states, labels, ticket body, rules). One home per rule.
 - `skills/ziw-setup/references/config-template.md`: template for downstream
   `docs/agents/workflow/config.md` and `planner.json`.
+- `skills/ziw-sync/scripts/`: branch digest, PR and ticket overlap, and local sync watermark.
 - `skills/ziw-code-review/references/`: review support material.
 - `docs/planner-internals.md`: maintainer notes for planner evidence, collection, and compatibility.
 - `docs/agent-workflow.md`: how the skills fit together and the design rules

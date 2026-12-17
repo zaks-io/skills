@@ -1,0 +1,14 @@
+[
+  { "id": "01", "request": "$ziw-sync", "branch": "feat/labels" },
+  { "id": "02", "request": "$ziw-sync", "branch": "feat/labels", "incoming": "trim" },
+  { "id": "03", "request": "$ziw-sync", "branch": "feat/labels", "incoming": "helper" },
+  {
+    "id": "04",
+    "request": "$ziw-sync",
+    "branch": "feat/APP-42-labels",
+    "incoming": "trim",
+    "ticket": "Done"
+  },
+  { "id": "05", "request": "$ziw-sync", "branch": "feat/labels", "pr": 17 },
+  { "id": "06", "request": "$ziw-sync", "branch": "feat/labels", "incoming": "docs", "gh": false }
+]

@@ -14,6 +14,7 @@ config says nothing.
 | Triage      | Prepares clear tickets from repository evidence, or names their next owner.         |
 | Orchestrate | Runs selected work through preparation, workers, reviews, and merge reconciliation. |
 | Implement   | Delivers one ticket as a draft PR.                                                  |
+| Sync        | Merges the default branch locally and checks the work branch's ticket and PRs.      |
 | Create PR   | Commits, pushes, and opens or updates the PR.                                       |
 | Code Review | Reviews a diff and reports. Changes nothing.                                        |
 

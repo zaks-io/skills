@@ -8,7 +8,7 @@ const skillsDir = path.join(root, "skills");
 const errors = [];
 const cleanContextSkills = new Set(["ziw-code-review"]);
 const bannedFrontmatterFields = ["allowed-tools", "model", "effort", "shell"];
-const scriptAllowedSkills = new Set(["ziw-orchestrate"]);
+const scriptAllowedSkills = new Set(["ziw-orchestrate", "ziw-sync"]);
 const triggerTerms = {
   "ziw-debug": ["debug", "failure"],
   "ziw-architecture": ["architecture", "module"],
@@ -20,6 +20,7 @@ const triggerTerms = {
   "ziw-to-issues": ["spec", "ticket", "dependency"],
   "ziw-triage": ["tracker", "triage", "project", "issue"],
   "ziw-setup": ["setup", "config"],
+  "ziw-sync": ["sync", "pr", "landed", "hook", "compaction"],
 };
 const claudePluginFile = path.join(root, ".claude-plugin", "plugin.json");
 const claudeAgentsDir = path.join(root, "agents");

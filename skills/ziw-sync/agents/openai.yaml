@@ -1,0 +1,6 @@
+interface:
+  display_name: "Sync"
+  short_description: "Update the work branch and check its ticket and PR overlap"
+  default_prompt: "Use $ziw-sync before opening or updating a PR, when a user, ticket comment or PR says something landed, when a check or hook fails on untouched code, or after a long gap or context compaction. Merge the default branch without pushing."
+policy:
+  allow_implicit_invocation: true
