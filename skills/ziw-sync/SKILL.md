@@ -16,8 +16,10 @@ the checkout with `$sync` set to this skill's [script](scripts/sync-digest.mjs).
 
 ## Steps
 
-1. Run `node "$sync" digest`. Use `--json` for full evidence and `recordArgs`
-   if truncated. `no ticket` is normal. Rerun with `--ticket KEY-123` only
+1. If the request names a ticket, run `node "$sync" digest --ticket KEY-123`
+   with that ID on the first call. Otherwise run `node "$sync" digest` to
+   use the inferred or recorded ticket. Use `--json` for full evidence and
+   `recordArgs` if truncated. `no ticket` is normal. Rerun with `--ticket KEY-123` only
    if the branch has a ticket the digest missed. Return early only when the
    digest prints its single `up to date` line. Otherwise continue through step 7.
 2. If there's a ticket, check it and new comments against the agreed scope

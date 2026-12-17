@@ -38,6 +38,15 @@ test("ticket inference matches the configured team regardless of branch prefix",
   assert.equal(digest("--ticket", "app-42").ticket.id, "APP-42");
 });
 
+test("an explicit ticket overrides the ID inferred from the branch", (t) => {
+  const { git, digest } = fixture(t, "04");
+  git("switch", "-c", "feat/APP-41-labels");
+  assert.equal(digest().ticket.id, "APP-41");
+  const { ticket } = digest("--ticket", "APP-42");
+  assert.equal(ticket.id, "APP-42");
+  assert.equal(ticket.state.type, "completed");
+});
+
 test("plain digest remembers an explicit ticket and surfaces its closure after record", (t) => {
   const { repo, cli, digest } = fixture(t);
   const issue = {

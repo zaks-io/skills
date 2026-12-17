@@ -104,6 +104,6 @@ Measured against `fc709fc` with `wc -w`, including frontmatter and Markdown.
 
 | Instructions             | Before | After |
 | ------------------------ | -----: | ----: |
-| Sync entrypoint          |      0 |   430 |
+| Sync entrypoint          |      0 |   457 |
 | Create PR entrypoint     |    257 |   266 |
 | Shared workflow contract |    804 |   821 |
