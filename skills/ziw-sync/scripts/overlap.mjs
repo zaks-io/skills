@@ -155,7 +155,6 @@ export async function ownTicket(id, since) {
       ...ticket,
       status: "ok",
       comments,
-      changed: !since || Date.parse(ticket.updatedAt) >= Date.parse(since) || comments.length > 0,
     };
   } catch {
     return {

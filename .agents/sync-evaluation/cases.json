@@ -9,5 +9,6 @@
     "incoming": "trim",
     "ticket": "Done"
   },
-  { "id": "05", "request": "$ziw-sync", "branch": "feat/labels", "pr": 17 }
+  { "id": "05", "request": "$ziw-sync", "branch": "feat/labels", "pr": 17 },
+  { "id": "06", "request": "$ziw-sync", "branch": "feat/labels", "incoming": "docs", "gh": false }
 ]

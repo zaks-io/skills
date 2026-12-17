@@ -41,7 +41,8 @@ const manifests =
   /^(AGENTS\.md|CLAUDE\.md|\.gitlab-ci\.ya?ml|Jenkinsfile|package\.json|package-lock\.json|npm-shrinkwrap\.json|pnpm-(lock|workspace)\.yaml|yarn\.lock|bun\.lockb?|pyproject\.toml|requirements.*\.txt|Pipfile|Cargo\.toml|go\.(mod|sum)|Gemfile|composer\.json|pom\.xml|build\.gradle(\.kts)?|[^/]+\.lock)$/;
 const alwaysRead = (file) => guidance.test(file) || manifests.test(basename(file));
 
-function incoming(range, footprint) {
+function incoming(range, footprint, duplicates) {
+  const landed = new Set(duplicates.map((pair) => pair.landed));
   const commits = [];
   let otherCount = 0;
   const log = run([
@@ -50,6 +51,7 @@ function incoming(range, footprint) {
     "--name-only",
     "-z",
     "--no-renames",
+    "--first-parent",
     "--diff-merges=first-parent",
     range,
   ]);
@@ -59,8 +61,9 @@ function incoming(range, footprint) {
     if (files.length) files[0] = files[0].replace(/^\n/, "");
     const overlap = files.filter((file) => footprint.has(file));
     const instructions = files.filter(alwaysRead);
-    if (overlap.length || instructions.length)
-      commits.push({ sha, subject, files, overlap, alwaysRead: instructions });
+    const candidates = files.filter((file) => landed.has(file));
+    if (overlap.length || instructions.length || candidates.length)
+      commits.push({ sha, subject, files, overlap, alwaysRead: instructions, candidates });
     else otherCount++;
   }
   return { commits, otherCount };
@@ -115,19 +118,11 @@ function predict(base, sha, dirty) {
     if (dirty) {
       copyFileSync(git("rev-parse", "--git-path", "index"), env.GIT_INDEX_FILE);
       run(["add", "-A"], env);
-      local = run(["write-tree"], env).trim();
+      const tree = run(["write-tree"], env).trim();
+      local = run(["commit-tree", tree, "-p", "HEAD", "-m", "Sync prediction"], env).trim();
     }
     const result = run(
-      [
-        "merge-tree",
-        "--write-tree",
-        "--no-messages",
-        "--name-only",
-        "-z",
-        ...(dirty ? [`--merge-base=${base}`] : []),
-        local,
-        sha,
-      ],
+      ["merge-tree", "--write-tree", "--no-messages", "--name-only", "-z", local, sha],
       env,
       [0, 1],
     );
@@ -147,7 +142,7 @@ export function collectBranch(defaultBranch) {
     "--no-tags",
     "--no-write-fetch-head",
     "origin",
-    `refs/heads/${defaultBranch}:${ref}`,
+    `+refs/heads/${defaultBranch}:${ref}`,
   );
   const sha = git("rev-parse", ref);
   const base = git("merge-base", "HEAD", sha);
@@ -162,6 +157,7 @@ export function collectBranch(defaultBranch) {
   );
   for (const change of changes) footprint.add(change.slice(3));
   const dirty = changes.length > 0;
+  const prediction = behind ? predict(base, sha, dirty) : { conflicts: [], duplicates: [] };
   return {
     sha,
     base,
@@ -169,7 +165,7 @@ export function collectBranch(defaultBranch) {
     behind,
     dirty,
     footprint: [...footprint],
-    ...incoming(`${base}..${sha}`, footprint),
-    ...(behind ? predict(base, sha, dirty) : { conflicts: [], duplicates: [] }),
+    ...incoming(`${base}..${sha}`, footprint, prediction.duplicates),
+    ...prediction,
   };
 }

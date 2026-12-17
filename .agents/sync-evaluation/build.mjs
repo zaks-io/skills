@@ -57,7 +57,7 @@ export const linearGraphqlRequest = async ({variables}) => {
 
 export function build(id) {
   const item = cases.find((c) => c.id === id);
-  if (!item) throw new Error("Choose one case from 01 to 05");
+  if (!item) throw new Error("Choose one case from 01 to 06");
   const root = mkdtempSync(join(tmpdir(), "ziw-"));
   const origin = join(root, "upstream");
   const repo = join(root, "work");
@@ -70,6 +70,8 @@ export function build(id) {
     "docs/agents/workflow/config.md",
     "# Workflow config\n\n- Default branch: main\n- Focused checks: `node --test`\n",
   );
+  const planner = { linearTeam: "APP", branchPrefix: "feat/" };
+  put(origin, "docs/agents/workflow/planner.json", JSON.stringify(planner));
   const skills = resolve(import.meta.dirname, "../../skills");
   cpSync(join(skills, "ziw-sync"), join(origin, ".agents/skills/ziw-sync"), { recursive: true });
   cpSync(
@@ -102,6 +104,10 @@ export function build(id) {
     commit(origin, "feat: share capitalization across displays");
   } else {
     put(repo, "label.mjs", "export const label = text => text.toUpperCase();\n");
+    if (item.incoming === "docs") {
+      put(origin, "README.md", "# Labels\n");
+      commit(origin, "docs: introduce labels");
+    }
     if (item.incoming === "trim") {
       put(origin, "label.mjs", "export const label = text => text.trim();\n");
       put(
@@ -141,6 +147,7 @@ assert.equal(label("ok"), "OK");
         ]
       : [],
   );
+  if (item.gh === false) writeFileSync(join(bin, "gh"), "#!/bin/sh\nexit 1\n");
   return { root, repo, origin, bin, request: item.request };
 }
 

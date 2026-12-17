@@ -1,0 +1,106 @@
+import assert from "node:assert/strict";
+import { globSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import test from "node:test";
+import { ticketClient, stubPulls } from "../.agents/sync-evaluation/build.mjs";
+import { fixture } from "./helpers/sync.mjs";
+
+test("only ticket branches for the configured team imply an ID", (t) => {
+  const { git, digest, repo } = fixture(t);
+  for (const name of [
+    "chore/node-24-upgrade",
+    "fix/utf-8-handling",
+    "deps/react-19",
+    "feat/node-24-upgrade",
+    "other/app-42-labels",
+    "feat/app-42",
+    "app-42-labels",
+  ]) {
+    git("switch", "-c", name);
+    assert.equal(digest().ticket.status, "no ticket", name);
+  }
+  git("switch", "-c", "feat/app-42-labels");
+  assert.equal(digest().ticket.id, "APP-42");
+  rmSync(join(repo, "docs/agents/workflow/planner.json"));
+  assert.equal(digest().ticket.status, "no ticket");
+  assert.equal(digest("--ticket", "app-42").ticket.id, "APP-42");
+});
+
+test("a ticket closed after record is surfaced without a new comment or repeated description", (t) => {
+  const { repo, git, digest, cli } = fixture(t);
+  git("switch", "-c", "feat/app-42-labels");
+  const issue = {
+    identifier: "APP-42",
+    title: "Labels",
+    description: "Capitalize labels",
+    updatedAt: "2025-01-01T00:00:00Z",
+    state: { type: "started", name: "Active" },
+    comments: { nodes: [], pageInfo: { hasNextPage: false } },
+  };
+  ticketClient(repo, issue);
+  cli(...digest().recordArgs);
+  issue.updatedAt = new Date().toISOString();
+  ticketClient(repo, issue);
+  assert.equal(digest().upToDate, true);
+  issue.state = { type: "completed", name: "Done" };
+  ticketClient(repo, issue);
+  const closed = digest();
+  assert.equal(closed.upToDate, false);
+  assert.equal(closed.ticket.changed, true);
+  assert.deepEqual(closed.ticket.comments, []);
+  assert.match(cli("digest"), /APP-42 Done/);
+  assert.doesNotMatch(cli("digest"), /Capitalize labels/);
+  issue.description = "New scope";
+  ticketClient(repo, issue);
+  assert.match(cli("digest"), /New scope/);
+});
+
+test("gh outage permits recording a clean merge and overlap is checked afresh", (t) => {
+  const { git, cli, digest, bin } = fixture(t, "06");
+  const state = digest();
+  assert.equal(state.behind, 1);
+  assert.deepEqual(state.conflicts, []);
+  assert.match(cli("digest"), /PRs unavailable: gh API failed/);
+  git("merge", state.sha);
+  cli(...state.recordArgs);
+  assert.equal(digest().previous.pulls, null);
+  assert.match(cli("digest"), /PRs unavailable/);
+  stubPulls(bin, []);
+  const recovered = digest();
+  assert.equal(recovered.prs.changed, true);
+  cli(...recovered.recordArgs);
+  assert.equal(digest().upToDate, true);
+});
+
+test("large PR overlap can occur only on a later file page", (t) => {
+  const { bin, digest } = fixture(t, "05");
+  const [pr] = digest().prs.items;
+  const page = (path) => ({ nodes: [{ path }] });
+  const files = { ...page("elsewhere"), totalCount: 2 };
+  const nodes = [{ ...pr, headRefName: "other", isCrossRepository: false, files }];
+  const response = (repository) => ({ data: { repository } });
+  const pages = ["elsewhere", "label.mjs"].map((path) =>
+    response({ pullRequest: { headRefOid: pr.headRefOid, files: page(path) } }),
+  );
+  writeFileSync(
+    join(bin, "gh"),
+    `#!/bin/sh
+case "$*" in
+  *"pullRequest(number:"*) echo '${JSON.stringify(pages)}' ;;
+  *"pullRequests(states:"*) echo '${JSON.stringify([response({ pullRequests: { nodes } })])}' ;;
+  *) exit 1 ;;
+esac
+`,
+  );
+  assert.deepEqual(digest().prs.items, [pr]);
+});
+
+test("invalid record input and corrupt watermarks fail loudly", (t) => {
+  const { repo, cli, digest } = fixture(t, "05");
+  const args = digest().recordArgs;
+  assert.throws(() => cli(...args.slice(0, -1), "invalid"), /sync-digest.mjs digest/);
+  cli(...args);
+  const [mark] = globSync(".git/ziw-sync-*.json", { cwd: repo });
+  writeFileSync(join(repo, mark), "{}");
+  assert.throws(() => digest(), /Invalid Sync watermark/);
+});

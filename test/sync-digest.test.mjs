@@ -4,32 +4,8 @@ import { existsSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "no
 import { join } from "node:path";
 import test from "node:test";
 
-import {
-  build,
-  commit,
-  put,
-  runGit,
-  stubPulls,
-  ticketClient,
-} from "../.agents/sync-evaluation/build.mjs";
-
-function fixture(t, id = "01") {
-  const context = build(id);
-  const { root, repo, bin } = context;
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const script = ".agents/skills/ziw-sync/scripts/sync-digest.mjs";
-  const run = (...args) =>
-    execFileSync(process.execPath, args, {
-      cwd: repo,
-      encoding: "utf8",
-      stdio: "pipe",
-      env: { PATH: bin + ":" + process.env.PATH, HOME: root },
-    }).trim();
-  const cli = (...args) => run(script, ...args);
-  const digest = (...args) => JSON.parse(cli("digest", "--json", ...args));
-  const git = (...args) => runGit(repo, ...args);
-  return { ...context, run, cli, digest, git };
-}
+import { commit, put, runGit, stubPulls, ticketClient } from "../.agents/sync-evaluation/build.mjs";
+import { fixture } from "./helpers/sync.mjs";
 
 test("current branch returns a single line and digest never records", (t) => {
   const { cli, digest, git } = fixture(t);
@@ -65,7 +41,8 @@ test("incoming text conflict is predicted without touching HEAD, index or files"
 });
 
 test("same basename and identical blob are separate duplicate signals", (t) => {
-  const { origin, digest } = fixture(t, "03");
+  const { origin, digest, cli } = fixture(t, "03");
+  assert.match(cli("digest"), /share capitalization.*duplicate candidate: shared\/caps.mjs/);
   put(origin, "other/caps.mjs", "a");
   put(origin, "label.test.mjs", "b");
   put(origin, "other/file", readFileSync(join(origin, "shared/caps.mjs")));
@@ -132,7 +109,8 @@ test("failed providers are unavailable, suppress diagnostics and never permit ea
   assert.equal(state.ticket.status, "unavailable");
   assert.equal(state.prs.status, "unavailable");
   assert.equal(state.upToDate, false);
-  assert.equal(state.recordArgs, null);
+  cli(...state.recordArgs);
+  assert.equal(digest("--ticket", "ABC-123").previous.ticket, "ABC-123");
   const text = cli("digest", "--ticket", "ABC-123");
   assert.match(text, /ABC-123 unavailable/);
   assert.match(text, /PRs unavailable/);
@@ -271,5 +249,34 @@ export const linearGraphqlRequest = () => {throw new Error("private diagnostics"
   );
   const result = digest();
   assert.equal(result.ticket.status, "unavailable");
+  assert.equal(result.recordArgs[0], "record");
   assert.doesNotMatch(JSON.stringify(result), /private diagnostics/);
+});
+
+test("default branch merges only list first-parent changes", (t) => {
+  const { origin, digest } = fixture(t);
+  runGit(origin, "switch", "-c", "side");
+  put(origin, "label.mjs", "export const label = text => text.trim();\n");
+  commit(origin, "feat: trim");
+  runGit(origin, "switch", "main");
+  runGit(origin, "merge", "--no-ff", "side", "-m", "Merge labels");
+  const state = digest();
+  assert.equal(state.commits.length, 1);
+  assert.equal(state.commits[0].subject, "Merge labels");
+  assert.equal(state.otherCount, 0);
+});
+
+test("a rewritten default updates only the remote-tracking ref", (t) => {
+  const { git, origin, digest } = fixture(t, "02");
+  const head = git("rev-parse", "HEAD");
+  const { base, sha } = digest();
+  runGit(origin, "switch", "-c", "replacement", base);
+  put(origin, "README.md", "revised");
+  commit(origin, "docs: replacement");
+  runGit(origin, "branch", "-f", "main", "HEAD");
+  const next = digest();
+  assert.notEqual(next.sha, sha);
+  assert.equal(next.sha, runGit(origin, "rev-parse", "main"));
+  assert.deepEqual(next.conflicts, []);
+  assert.equal(git("rev-parse", "HEAD"), head);
 });

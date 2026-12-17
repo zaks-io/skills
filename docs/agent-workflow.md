@@ -29,8 +29,9 @@ commits, predicted conflicts, candidate duplicates, overlapping open PRs and
 the branch's own ticket. Linear uses the sibling Orchestrate client.
 
 Only `record` writes the per-branch watermark in the worktree's Git directory.
-Its arguments preserve the observed default SHA, collection start time and
-overlapping PR fingerprint so changes during a merge surface on the next run.
+It saves the observed default SHA and collection start time, plus fingerprints
+of available ticket content, state and overlapping PRs. This preserves changes
+during a merge and lets the next digest check unavailable sources afresh.
 
 `ziw-debug` and `ziw-architecture` are standalone methods any role can use.
 
