@@ -21,34 +21,19 @@ only for the user's stated intent and questions still awaiting their answer.
    default branch's remote-tracking ref is the only allowed side effect.
    Never run Sync or `record`, edit files, commit, merge, push or write to
    a PR or ticket.
-2. Inspect `git log <base>..HEAD` and `git diff <base> HEAD` using the
-   digest's base. Verify completion claims against artifacts or label them
-   unverified. Keep uncommitted work separate.
-3. Read the branch's own PR once with the repo's PR tool or this command.
-   Match the head repository as well as the branch name. Distinguish
-   checks on the PR head from local changes. Look for the human merge label.
+   The digest's `sha` is the default branch tip. Read local `HEAD` separately.
+2. Read the [branch PR](references/pull-request.md) once to establish
+   the comparison base, shipment and which commits the checks cover.
+   If the digest found no ticket but the branch name, PR title or body
+   identifies one, rerun the digest with `--ticket` and that ID.
+3. Inspect `git log <base>..HEAD` and `git diff <base> HEAD`. Use the
+   digest's base unless stacked. Verify completion claims against artifacts
+   or label them unverified. Keep uncommitted work separate.
 
-   ```sh
-   gh api graphql -F owner='{owner}' -F name='{repo}' -f branch="$(git branch --show-current)" -f query='
-   query($owner:String!, $name:String!, $branch:String!) {
-     repository(owner:$owner, name:$name) {
-       nameWithOwner
-       pullRequests(headRefName:$branch, states:OPEN, first:10) {
-         nodes {
-           number url isDraft headRepository { nameWithOwner } headRefOid reviewDecision
-           labels(first:100) { nodes { name } }
-           reviewThreads(first:100) { totalCount nodes { isResolved } }
-           commits(last:1) { nodes { commit { statusCheckRollup {
-             state contexts(first:100) { totalCount nodes {
-               ... on CheckRun { name conclusion status }
-               ... on StatusContext { context state }
-             } }
-           } } } }
-         }
-       }
-     }
-   }'
-   ```
+If the ticket is closed, cancelled or visibly re-scoped and work remains
+unshipped, ask whether to continue or drop it first under **Waiting on you**.
+That decision is the **Next step**. Never recommend Sync or further work
+while it is pending.
 
 Report unavailable or incomplete evidence with the reason. Never treat it as absence.
 
@@ -60,13 +45,15 @@ Skip emojis, internal terminology and IDs that don't help the user decide.
 1. **Waiting on you**. Only decisions, approvals, merges and unanswered
    questions requiring the user. Say "Nothing" if none.
 2. **Ticket and ask**. ID, title, state and one sentence describing the
-   outcome. For "No ticket", state the user's ask.
+   outcome. If no ticket was identified, say so and state the user's ask.
 3. **Done on the branch**. Group commits into three to six outcome bullets.
    Don't pad or list commits.
-4. **PR**. Number, URL, draft or ready, checks, review state and unresolved
-   thread count, or no open PR yet.
+4. **PR**. Number, URL, open (draft or ready), merged or closed, checks,
+   review state and unresolved thread count. Say "No PR" if none.
 5. **Moved around it**. Give the default branch, count behind and count of
    incoming commits with nonempty `overlap`. Summarize ticket changes and
    overlapping open PRs. Without a prior ticket snapshot, report current
-   state only. If behind, name Sync as the way to catch up.
-6. **Next step**. One line.
+   state only. For active work behind the default branch, name Sync
+   as the way to catch up.
+6. **Next step**. One line. If everything shipped, say the work is
+   complete and no further action is needed.

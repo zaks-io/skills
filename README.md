@@ -32,7 +32,7 @@ Prerequisites:
 
 - Node 24 and `pnpm@10.19.0`
 - `gitleaks` for `pnpm security:secrets` and `pnpm ci:check`
-- `gh` for Sync and Recap PR overlap and downstream fanout PR creation with `--pr`
+- `gh` for Sync PR overlap, Recap’s own branch PR and downstream fanout PR creation with `--pr`
 
 Install into the current project, selecting skills and agents when prompted:
 

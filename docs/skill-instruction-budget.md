@@ -114,5 +114,6 @@ Measured against `c631146` with `wc -w`, including frontmatter and Markdown.
 
 | Instructions             | Before | After |
 | ------------------------ | -----: | ----: |
-| Recap entrypoint         |      0 |   454 |
+| Recap entrypoint         |      0 |   447 |
+| Recap PR reference       |      0 |   282 |
 | Shared workflow contract |    821 |   839 |

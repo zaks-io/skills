@@ -15,7 +15,7 @@ function stubBranchPR(bin, pr) {
     `#!/bin/sh
 case "$*" in
   "api --paginate --slurp graphql "*) exec "$(dirname "$0")/overlap" ;;
-  "api graphql "*reviewThreads*) cat <<'JSON'
+  "api graphql "*MERGED*mergedAt*baseRefName*reviewThreads*) cat <<'JSON'
 ${JSON.stringify(response)}
 JSON
     ;;
@@ -26,26 +26,38 @@ esac
   );
 }
 
-function pull(repo, draft) {
+function pull(repo, id) {
+  const draft = id === "01";
+  const head = id === "05" ? "HEAD^" : "HEAD";
+  const baseRefName = id === "06" ? "feat/caps" : "main";
+  const nodes = runGit(repo, "log", "--reverse", "--format=%H %s", `origin/${baseRefName}..${head}`)
+    .split("\n")
+    .map((line) => ({ commit: { oid: line.slice(0, 40), messageHeadline: line.slice(41) } }));
   const state = draft ? "FAILURE" : "SUCCESS";
   const check = { name: "Label tests", status: "COMPLETED", conclusion: state };
   const statusCheckRollup = { state, contexts: { totalCount: 1, nodes: [check] } };
   return {
     number: 28,
     url: "https://example.invalid/example/labels/pull/28",
+    title: "Capitalize labels and badges",
+    body: "Display uppercase labels on badges.",
+    state: id === "04" ? "MERGED" : "OPEN",
+    mergedAt: null,
+    baseRefName,
+    history: { totalCount: nodes.length, nodes },
     isDraft: draft,
     headRepository: { nameWithOwner: "example/labels" },
-    headRefOid: runGit(repo, "rev-parse", "HEAD"),
+    headRefOid: runGit(repo, "rev-parse", head),
     reviewDecision: draft ? "CHANGES_REQUESTED" : "APPROVED",
-    labels: { nodes: draft ? [] : [{ name: "needs-human-merge" }] },
+    labels: { nodes: id === "03" ? [{ name: "needs-human-merge" }] : [] },
     reviewThreads: { totalCount: 1, nodes: [{ isResolved: !draft }] },
     commits: { nodes: [{ commit: { statusCheckRollup } }] },
   };
 }
 
 export function build(id) {
-  const source = { "01": "02", "02": "04", "03": "01" }[id];
-  if (!source) throw new Error("Choose one case from 01 to 03");
+  const source = { "01": "02", "02": "04", "03": "01", "04": "01", "05": "01", "06": "01" }[id];
+  if (!source) throw new Error("Choose one case from 01 to 06");
   const { root, repo, origin, bin } = buildSync(source);
   if (id === "01") {
     put(origin, "README.md", "# Labels\n");
@@ -67,7 +79,14 @@ export function build(id) {
     join(repo, ".agents/skills/ziw-recap"),
     { recursive: true },
   );
-  stubBranchPR(bin, id === "02" ? null : pull(repo, id === "01"));
+  if (id === "06") runGit(repo, "push", "origin", "HEAD~2:refs/heads/feat/caps");
+  const pr = id === "02" ? null : pull(repo, id);
+  if (pr) runGit(repo, "push", "origin", `${pr.headRefOid}:refs/heads/feat/labels`);
+  if (id === "04") {
+    runGit(origin, "merge", "--no-ff", "feat/labels", "-m", "Merge PR #28");
+    pr.mergedAt = runGit(origin, "show", "-s", "--format=%cI", "HEAD");
+  }
+  stubBranchPR(bin, pr);
   const request =
     "I’m back after a few days. Catch me up on this thread about capitalizing labels and badges. Where do things stand?";
   return { root, repo, bin, request };
