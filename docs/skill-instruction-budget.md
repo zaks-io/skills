@@ -97,3 +97,13 @@ The planner now supplies action instructions and briefs. Scope, concurrency,
 and launch context survive resume without copying config or rebuilding state
 maps. These word counts exclude per-action output and do not measure runtime
 token savings.
+
+## Branch sync, 2026-12-17
+
+Measured against `fc709fc` with `wc -w`, including frontmatter and Markdown.
+
+| Instructions             | Before | After |
+| ------------------------ | -----: | ----: |
+| Sync entrypoint          |      0 |   360 |
+| Create PR entrypoint     |    257 |   266 |
+| Shared workflow contract |    804 |   821 |

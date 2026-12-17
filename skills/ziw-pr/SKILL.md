@@ -17,7 +17,8 @@ checks it ran.
 ## Steps
 
 1. Read `git status`, the diff, and any new files. If you're on the default
-   branch, create the ticket branch.
+   branch, create the ticket branch. Fetch the default branch. If behind,
+   run [Sync](../ziw-sync/SKILL.md) first.
 2. Stop if the changes contain a secret or work outside the ticket.
 3. If you changed a dependency manifest, update the lockfile first. Then stage
    everything except secrets, `.env` files, and unintended lockfile changes.

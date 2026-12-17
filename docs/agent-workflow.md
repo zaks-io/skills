@@ -21,6 +21,17 @@ The published skill surface and trim criteria are in
    `ziw-code-review` reviews, and reconciles merges or hands PRs to a human.
 6. `ziw-implement` delivers a ticket and opens the PR with `ziw-pr`.
 
+`ziw-sync` refreshes a branch during long tasks and before Create PR ships
+a branch that fell behind. The [digest](../skills/ziw-sync/scripts/sync-digest.mjs)
+fetches the configured default branch or `origin/HEAD`. Run `digest --json`
+for a read-only report including the branch footprint, relevant incoming
+commits, predicted conflicts, candidate duplicates, overlapping open PRs and
+the branch's own ticket. Linear uses the sibling Orchestrate client.
+
+Only `record` writes the per-branch watermark in the worktree's Git directory.
+Its arguments preserve the observed default SHA, collection start time and
+overlapping PR fingerprint so changes during a merge surface on the next run.
+
 `ziw-debug` and `ziw-architecture` are standalone methods any role can use.
 
 ## Design rules
