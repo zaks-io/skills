@@ -1,6 +1,8 @@
 # Read the branch PR
 
 Use the repo's PR tool or this query for all states, newest update first.
+Pass `{owner}` and `{repo}` exactly as written because `gh` expands both
+from the checkout.
 
 ```sh
 gh api graphql -F owner='{owner}' -F name='{repo}' -f branch="$(git branch --show-current)" -f query='

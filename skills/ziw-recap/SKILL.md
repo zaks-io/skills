@@ -46,8 +46,8 @@ Skip emojis, internal terminology and IDs that don't help the user decide.
    questions requiring the user. Say "Nothing" if none.
 2. **Ticket and ask**. ID, title, state and one sentence describing the
    outcome. If no ticket was identified, say so and state the user's ask.
-3. **Done on the branch**. Group commits into three to six outcome bullets.
-   Don't pad or list commits.
+3. **Done on the branch**. Summarize outcomes in at most six bullets
+   without padding or listing individual commits.
 4. **PR**. Number, URL, open (draft or ready), merged or closed, checks,
    review state and unresolved thread count. Say "No PR" if none.
 5. **Moved around it**. Give the default branch, count behind and count of
