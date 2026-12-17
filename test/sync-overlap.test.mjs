@@ -25,6 +25,9 @@ test("ticket inference matches the configured team regardless of branch prefix",
     "someone/app-42-labels",
     "APP-42-labels",
     "agent/APP-42",
+    "APP-42/labels",
+    "someone/APP-42/labels",
+    "feat/APP-42_labels",
     "team/other-1-work/App-42-labels/part",
   ]) {
     git("switch", "-c", name);
@@ -33,6 +36,27 @@ test("ticket inference matches the configured team regardless of branch prefix",
   rmSync(planner);
   assert.equal(digest().ticket.status, "no ticket");
   assert.equal(digest("--ticket", "app-42").ticket.id, "APP-42");
+});
+
+test("plain digest remembers an explicit ticket and surfaces its closure after record", (t) => {
+  const { repo, cli, digest } = fixture(t);
+  const issue = {
+    identifier: "APP-42",
+    title: "Labels",
+    description: null,
+    state: { type: "started", name: "Active" },
+    updatedAt: "2025-01-01T00:00:00Z",
+    comments: { nodes: [], pageInfo: { hasNextPage: false } },
+  };
+  ticketClient(repo, issue);
+  cli(...digest("--ticket", issue.identifier).recordArgs);
+  assert.equal(digest("--ticket", "APP-43").ticket.id, "APP-43");
+  issue.state = { type: "completed", name: "Done" };
+  ticketClient(repo, issue);
+  const closed = digest();
+  assert.equal(closed.upToDate, false);
+  assert.match(cli("digest"), /APP-42 Done/);
+  assert.deepEqual(closed.recordArgs.slice(-2), ["--ticket", "APP-42"]);
 });
 
 test("a ticket closed after record is surfaced without a new comment or repeated description", (t) => {

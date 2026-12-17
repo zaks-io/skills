@@ -253,6 +253,17 @@ export const linearGraphqlRequest = () => {throw new Error("private diagnostics"
   assert.doesNotMatch(JSON.stringify(result), /private diagnostics/);
 });
 
+test("dirty conflict prediction needs no configured Git identity", (t) => {
+  const { git, repo, digest } = fixture(t, "02");
+  git("config", "--local", "--remove-section", "user");
+  git("config", "user.useConfigOnly", "true");
+  put(repo, "label.mjs", "export const label = text => text.toLowerCase();\n");
+  const head = git("rev-parse", "HEAD");
+  assert.deepEqual(digest().conflicts, ["label.mjs"]);
+  assert.equal(git("rev-parse", "HEAD"), head);
+  assert.throws(() => git("config", "--local", "user.email"));
+});
+
 test("default branch merges only list first-parent changes", (t) => {
   const { origin, digest } = fixture(t);
   runGit(origin, "switch", "-c", "side");

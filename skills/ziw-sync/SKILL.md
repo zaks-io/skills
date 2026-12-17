@@ -18,8 +18,8 @@ the checkout with `$sync` set to this skill's [script](scripts/sync-digest.mjs).
 
 1. Run `node "$sync" digest`. Use `--json` for full evidence and `recordArgs`
    if truncated. `no ticket` is normal. Rerun with `--ticket KEY-123` only
-   if the branch has a ticket the digest missed. If up to date, return its
-   one line and resume work.
+   if the branch has a ticket the digest missed. Return early only when the
+   digest prints its single `up to date` line. Otherwise continue through step 7.
 2. If there's a ticket, check it and new comments against the agreed scope
    first. If unavailable, read it once with the repo's tracker tool per
    workflow rule 8. Stop before merging if unreadable, closed, canceled,

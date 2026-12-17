@@ -105,6 +105,10 @@ function predict(base, sha, dirty) {
   try {
     const env = {
       ...process.env,
+      GIT_AUTHOR_NAME: "Sync prediction",
+      GIT_AUTHOR_EMAIL: "sync@example.invalid",
+      GIT_COMMITTER_NAME: "Sync prediction",
+      GIT_COMMITTER_EMAIL: "sync@example.invalid",
       GIT_OBJECT_DIRECTORY: directory,
       GIT_ALTERNATE_OBJECT_DIRECTORIES: git(
         "rev-parse",

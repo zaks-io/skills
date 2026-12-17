@@ -14,7 +14,7 @@ function branchTicket(branch) {
   if (!existsSync(file)) return null;
   const { linearTeam } = JSON.parse(readFileSync(file, "utf8"));
   if (!linearTeam) return null;
-  for (const [, id, team] of branch.matchAll(/(?:^|\/)(([a-z][a-z0-9]*)-\d+)(?=-|$)/gi)) {
+  for (const [, id, team] of branch.matchAll(/(?:^|\/)(([a-z][a-z0-9]*)-\d+)(?=[/_-]|$)/gi)) {
     if (team.toUpperCase() === linearTeam.toUpperCase()) return id;
   }
   return null;
@@ -122,13 +122,15 @@ async function main() {
     values,
   } = args;
   const repo = checkout();
-  const id = (values.ticket ?? branchTicket(repo.branch))?.toUpperCase() ?? null;
-  if (id !== null && !/^[A-Z][A-Z0-9]*-\d+$/.test(id)) throw new Error("Invalid ticket ID");
   const file = git("rev-parse", "--git-path", `ziw-sync-${hash(repo.branch)}.json`);
+  const previous = readMark(file);
+  const id =
+    (values.ticket ?? branchTicket(repo.branch) ?? previous?.ticket)?.toUpperCase() ?? null;
+  if (id !== null && !/^[A-Z][A-Z0-9]*-\d+$/.test(id)) throw new Error("Invalid ticket ID");
   if (command === "record" && (rest.length === 3 || (id && rest.length === 5)))
     return record(file, id, rest);
   if (command !== "digest" || rest.length) throw new Error(usage);
-  const result = await digest(repo, id, readMark(file));
+  const result = await digest(repo, id, previous);
   console.log(values.json ? JSON.stringify(result) : format(result));
 }
 
