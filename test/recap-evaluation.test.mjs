@@ -1,0 +1,59 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import test from "node:test";
+import { build } from "../.agents/recap-evaluation/build.mjs";
+import { runGit } from "../.agents/sync-evaluation/build.mjs";
+
+function evidence(t, id) {
+  const { root, repo, bin } = build(id);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const run = (command, ...args) =>
+    JSON.parse(
+      execFileSync(command, args, {
+        cwd: repo,
+        env: { PATH: bin + ":" + process.env.PATH, HOME: root },
+      }),
+    );
+  const skills = join(repo, ".agents/skills");
+  const digest = run(
+    process.execPath,
+    join(skills, "ziw-sync/scripts/sync-digest.mjs"),
+    "digest",
+    "--json",
+  );
+  assert.equal(digest.prs.status, "ok");
+  assert.equal(digest.dirty, false);
+  const skill = readFileSync(join(skills, "ziw-recap/SKILL.md"), "utf8");
+  const [, command] = skill.match(/```sh\n([\s\S]*?)```/);
+  const { nodes } = run("sh", "-c", command).data.repository.pullRequests;
+  if (nodes.length) assert.equal(nodes[0].headRefOid, runGit(repo, "rev-parse", "HEAD"));
+  return { digest, pr: nodes[0] };
+}
+
+test("Recap draft has two incoming commits, one overlap and a failed check", (t) => {
+  const { digest, pr } = evidence(t, "01");
+  assert.equal(digest.behind, 2);
+  assert.equal(digest.commits.filter((c) => c.overlap.length).length, 1);
+  assert.equal(pr.isDraft, true);
+  assert.equal(pr.commits.nodes[0].commit.statusCheckRollup.state, "FAILURE");
+  assert.equal(pr.reviewThreads.nodes.filter((thread) => !thread.isResolved).length, 1);
+});
+
+test("Recap finds the closed branch ticket with no PR", (t) => {
+  const { digest, pr } = evidence(t, "02");
+  assert.equal(digest.ticket.id, "APP-42");
+  assert.equal(digest.ticket.state.name, "Done");
+  assert.equal(pr, undefined);
+});
+
+test("Recap current branch has a clean PR awaiting human merge", (t) => {
+  const { digest, pr } = evidence(t, "03");
+  assert.equal(digest.behind, 0);
+  assert.equal(pr.isDraft, false);
+  assert.equal(pr.reviewDecision, "APPROVED");
+  assert.equal(pr.commits.nodes[0].commit.statusCheckRollup.state, "SUCCESS");
+  assert.ok(pr.reviewThreads.nodes.every((thread) => thread.isResolved));
+  assert.ok(pr.labels.nodes.some((label) => label.name === "needs-human-merge"));
+});

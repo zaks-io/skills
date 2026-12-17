@@ -2,7 +2,7 @@
   "name": "zaks-io-skills",
   "version": "0.1.0",
   "displayName": "Zaks.io Workflow Skills",
-  "description": "Shared debugging, architecture, planning, branch sync, and delivery skills for engineering agents.",
+  "description": "Shared debugging, architecture, planning, branch sync, thread recaps, and delivery skills for engineering agents.",
   "author": {
     "name": "Zaks.io"
   },
@@ -15,6 +15,7 @@
     "planning",
     "agents",
     "branch-sync",
+    "thread-recap",
     "code-review",
     "pull-requests",
     "issue-triage"

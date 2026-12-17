@@ -28,6 +28,10 @@ for a read-only report including the branch footprint, relevant incoming
 commits, predicted conflicts, candidate duplicates, overlapping open PRs and
 the branch's own ticket. Linear uses the sibling Orchestrate client.
 
+`ziw-recap` answers a returning user’s status question about one thread. It
+reads the same digest, inspects the branch diff and checks the branch’s own
+PR once. It leaves the branch and Sync watermark alone.
+
 Only `record` writes the per-branch watermark in the worktree's Git directory.
 It saves the observed default SHA and collection start time, plus fingerprints
 of available ticket content, state and overlapping PRs. This preserves changes

@@ -15,6 +15,7 @@ config says nothing.
 | Orchestrate | Runs selected work through preparation, workers, reviews, and merge reconciliation. |
 | Implement   | Delivers one ticket as a draft PR.                                                  |
 | Sync        | Merges the default branch locally and checks the work branch's ticket and PRs.      |
+| Recap       | Catches the user up on one thread without changing the branch, PR or ticket.        |
 | Create PR   | Commits, pushes, and opens or updates the PR.                                       |
 | Code Review | Reviews a diff and reports. Changes nothing.                                        |
 
