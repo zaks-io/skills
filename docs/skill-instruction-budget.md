@@ -107,3 +107,13 @@ Measured against `fc709fc` with `wc -w`, including frontmatter and Markdown.
 | Sync entrypoint          |      0 |   457 |
 | Create PR entrypoint     |    257 |   266 |
 | Shared workflow contract |    804 |   821 |
+
+## Thread recap, 2026-12-17
+
+Measured against `c631146` with `wc -w`, including frontmatter and Markdown.
+
+| Instructions             | Before | After |
+| ------------------------ | -----: | ----: |
+| Recap entrypoint         |      0 |   447 |
+| Recap PR reference       |      0 |   301 |
+| Shared workflow contract |    821 |   839 |

@@ -19,6 +19,7 @@ content.
 - `.claude-plugin/plugin.json`: Claude Code plugin manifest.
 - `.agents/`: repo-internal runbooks that are not published by skill discovery.
 - `.agents/skill-maintenance.md`: instruction authoring and behavioral validation.
+- `.agents/recap-evaluation.md`: offline cases for read-only thread recaps.
 - `agents/<agent>.md`: Claude Code sub-agent definitions for the few workflow
   roles that benefit from isolated context.
 - `skills/ziw-setup/references/workflow.md`: the shared workflow contract

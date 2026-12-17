@@ -1,0 +1,6 @@
+interface:
+  display_name: "Recap"
+  short_description: "Catch up on one thread and see what needs your decision"
+  default_prompt: "Use $ziw-recap to catch me up after time away. Tell me what happened, where this thread or branch stands and what is waiting on me, without changing anything."
+policy:
+  allow_implicit_invocation: true

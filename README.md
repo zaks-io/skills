@@ -15,6 +15,7 @@ Use them to:
 - Turn a rough idea into an approved spec and dependency-ordered tickets.
 - Hand an agent one issue to implement, test, and open as a pull request.
 - Sync a long-running branch with the default branch and check its ticket and overlapping PRs.
+- Catch up on one thread with `$ziw-recap`. See what needs your decision first, without updating the branch.
 - Review a branch or PR in a fresh agent context.
 - Coordinate several agents across a set of issues, track checks and review
   feedback, and advance work until it is done or blocked on human input.
@@ -31,7 +32,7 @@ Prerequisites:
 
 - Node 24 and `pnpm@10.19.0`
 - `gitleaks` for `pnpm security:secrets` and `pnpm ci:check`
-- `gh` for Sync PR overlap and downstream fanout PR creation with `--pr`
+- `gh` for Sync PR overlap, Recap’s own branch PR and downstream fanout PR creation with `--pr`
 
 Install into the current project, selecting skills and agents when prompted:
 
@@ -145,6 +146,7 @@ Run one step directly when that's all you need:
 ```text
 $ziw-implement <issue>
 $ziw-sync [ticket-id]
+$ziw-recap
 $ziw-code-review <branch|pr|range> [--submit]
 $ziw-pr
 $ziw-debug <symptom>

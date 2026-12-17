@@ -20,7 +20,7 @@ stale, not invoked in real runs, or duplicating another role's authority.
 
 ## Current Decision
 
-Keep eleven publishable skills. Debug and Architecture have distinct direct
+Keep twelve publishable skills. Debug and Architecture have distinct direct
 callers and outcomes: investigate an unexplained failure, or assess structure
 before a design decision exists. Grill owns clarification and ready specs;
 Implement owns tracked delivery. Codebase design remains an Architecture
@@ -38,6 +38,7 @@ reference. Measure real use before further splits.
 | `ziw-implement`    | Keep                  | Delivers one ticket as a draft PR, using Create PR.                                                                                                                                      |
 | `ziw-code-review`  | Keep                  | Shared review gate: optional author QA, and the fresh-context independent review a merge needs.                                                                                          |
 | `ziw-sync`         | Keep                  | Keeps fetch, merge and overlap logic together. Without Sync these steps scatter across Create PR and Implement.                                                                          |
+| `ziw-recap`        | Keep                  | Has one caller, the human returning to a thread. A read-only recap cannot share a skill with Sync, which changes the branch.                                                             |
 | `ziw-pr`           | Keep, measure overlap | Shared shipping step for branch-to-PR work, with bounded fix rounds. Merge into Implement later only if standalone PR use is rare and Orchestrator does not need a separate gate.        |
 
 ## Removed Or Demoted

@@ -21,6 +21,7 @@ const triggerTerms = {
   "ziw-triage": ["tracker", "triage", "project", "issue"],
   "ziw-setup": ["setup", "config"],
   "ziw-sync": ["sync", "pr", "landed", "hook", "compaction"],
+  "ziw-recap": ["recap", "thread", "branch", "what happened"],
 };
 const claudePluginFile = path.join(root, ".claude-plugin", "plugin.json");
 const claudeAgentsDir = path.join(root, "agents");
