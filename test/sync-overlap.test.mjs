@@ -5,23 +5,32 @@ import test from "node:test";
 import { ticketClient, stubPulls } from "../.agents/sync-evaluation/build.mjs";
 import { fixture } from "./helpers/sync.mjs";
 
-test("only ticket branches for the configured team imply an ID", (t) => {
+test("ticket inference matches the configured team regardless of branch prefix", (t) => {
   const { git, digest, repo } = fixture(t);
+  const planner = join(repo, "docs/agents/workflow/planner.json");
+  writeFileSync(planner, JSON.stringify({ linearTeam: "APP", branchPrefix: "codex/" }));
   for (const name of [
     "chore/node-24-upgrade",
     "fix/utf-8-handling",
     "deps/react-19",
-    "feat/node-24-upgrade",
-    "other/app-42-labels",
-    "feat/app-42",
-    "app-42-labels",
+    "feat/OTHER-42-labels",
+    "feat/app-42x",
+    "feat/update-app-42-labels",
   ]) {
     git("switch", "-c", name);
     assert.equal(digest().ticket.status, "no ticket", name);
   }
-  git("switch", "-c", "feat/app-42-labels");
-  assert.equal(digest().ticket.id, "APP-42");
-  rmSync(join(repo, "docs/agents/workflow/planner.json"));
+  for (const name of [
+    "feat/APP-42-labels",
+    "someone/app-42-labels",
+    "APP-42-labels",
+    "agent/APP-42",
+    "team/other-1-work/App-42-labels/part",
+  ]) {
+    git("switch", "-c", name);
+    assert.equal(digest().ticket.id, "APP-42", name);
+  }
+  rmSync(planner);
   assert.equal(digest().ticket.status, "no ticket");
   assert.equal(digest("--ticket", "app-42").ticket.id, "APP-42");
 });

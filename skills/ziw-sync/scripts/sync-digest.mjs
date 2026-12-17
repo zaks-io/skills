@@ -12,11 +12,12 @@ const usage =
 function branchTicket(branch) {
   const file = "docs/agents/workflow/planner.json";
   if (!existsSync(file)) return null;
-  const { linearTeam, branchPrefix } = JSON.parse(readFileSync(file, "utf8"));
-  const match = branch.match(/^(.+)\/([a-z][a-z0-9]*)-(\d+)-[^/]+$/i);
-  if (!match || match[2].toUpperCase() !== linearTeam?.toUpperCase()) return null;
-  if (branchPrefix && match[1] !== branchPrefix.replace(/\/+$/, "")) return null;
-  return `${match[2]}-${match[3]}`;
+  const { linearTeam } = JSON.parse(readFileSync(file, "utf8"));
+  if (!linearTeam) return null;
+  for (const [, id, team] of branch.matchAll(/(?:^|\/)(([a-z][a-z0-9]*)-\d+)(?=-|$)/gi)) {
+    if (team.toUpperCase() === linearTeam.toUpperCase()) return id;
+  }
+  return null;
 }
 
 const fingerprint = (value) => /^[a-f0-9]{64}$/.test(value);
