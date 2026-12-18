@@ -34,7 +34,18 @@ Prerequisites:
 - `gitleaks` for `pnpm security:secrets` and `pnpm ci:check`
 - `gh` for Sync PR overlap, Recap’s own branch PR and downstream fanout PR creation with `--pr`
 
-Install into the current project, selecting skills and agents when prompted:
+For managed workers, install or refresh the full set globally once per account.
+Run this on each workstation and in each sandbox account that runs agents.
+
+```sh
+npx --yes skills@1.7.0 add zaks-io/skills -g -a codex claude-code cursor --skill '*' -y
+```
+
+Keep a reference to that command and the repo's own workflow settings in
+`docs/agents/workflow/config.md`. See [global installation](docs/skill-distribution.md#global-installation)
+for verification and migration.
+
+For workers that must get their skills from a clone, install into the project:
 
 ```sh
 npx skills add zaks-io/skills
@@ -57,12 +68,6 @@ covers the updater's flags and behavior.
 ```sh
 pnpm skills:downstream
 pnpm skills:downstream:update
-```
-
-Install globally for one local user:
-
-```sh
-npx skills add zaks-io/skills -g
 ```
 
 List available skills:
@@ -94,8 +99,8 @@ repo:
 - Plugins or marketplaces: prefer these for clients that support versioned
   cross-project distribution, especially Claude Code plugin users. This repo
   already includes `.claude-plugin/plugin.json` for that path.
-- Global/user installs: use for personal local convenience only. They do not
-  configure remote workers or teammates who clone a downstream repo.
+- Global/user installs: use when each worker account can be provisioned. A
+  fresh clone alone will not install skills for a new account.
 
 Do not hand-edit downstream generated `ziw-*` skill copies. Change the source in
 this repo, run the configured updater in each target repo, and keep the update PR
