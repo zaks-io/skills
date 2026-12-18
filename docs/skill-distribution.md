@@ -47,8 +47,30 @@ for Claude Code teams that can install a marketplace or plugin through project,
 managed, or user settings. It is not a replacement for project-scoped skills
 when the worker that needs the skill will only clone the target repo.
 
-Use global installs only for local personal convenience. They are not sufficient
-for repo-owned workflow behavior, remote workers, or teammates.
+## Global installation
+
+For managed workers, install the full set once under each account that runs
+agents. Repeat this on new or rebuilt workers and when upstream changes. Use
+the project mode above for workers that can only consume a clone.
+
+```sh
+npx --yes skills@1.7.0 add zaks-io/skills -g -a codex claude-code cursor --skill '*' -y
+npx --yes skills@1.7.0 list -g
+```
+
+Check that both `~/.agents/skills` and `~/.claude/skills` resolve each
+`ziw-*/SKILL.md`, including `ziw-setup/references/workflow.md` in the
+same skill tree. Restart the agent session to refresh discovery. Run scripts
+from the target checkout using the installed skill directory, for example
+`node "$HOME/.agents/skills/ziw-orchestrate/scripts/tick.mjs" --config docs/agents/workflow/planner.json`.
+
+When migrating a project, keep the install command and the project's own
+settings in its workflow config. Switch adapters and worker prompts to skill
+names. Remove only copies and links owned by `zaks-io/skills` and its entries
+in `skills-lock.json`. Remove an empty lockfile. Keep project skills and
+dependencies from other sources. Refresh global installs with the add command
+so newly published skills are included. Check for retired names before removing
+any global install.
 
 ## Update Flow
 
